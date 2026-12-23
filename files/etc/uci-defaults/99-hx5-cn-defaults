@@ -1,13 +1,24 @@
-config system
-	option hostname 'HX5-FM1Pro'
-	option timezone 'CST-8'
-	option zonename 'Asia/Shanghai'
-	option ttylogin '0'
-	set system.hx5_cn='system'
+#!/bin/sh
+# First-boot UCI defaults for the immortalwrt-Hyfy HX5-FM1Pro image.
+# /etc/init.d/boot *sources* uci-defaults files as shell scripts, so this must
+# not be a raw UCI batch file. Returning 0 makes boot delete this file.
+uci -q batch <<'EOF'
+set system.@system[0].hostname='HX5-FM1Pro'
+set system.@system[0].timezone='CST-8'
+set system.@system[0].zonename='Asia/Shanghai'
+set system.@system[0].ttylogin='0'
+set system.ntp=timeserver
+set system.ntp.enabled='1'
+set system.ntp.enable_server='0'
+del_list system.ntp.server
+add_list system.ntp.server='ntp.aliyun.com'
+add_list system.ntp.server='ntp.tencent.com'
+add_list system.ntp.server='cn.pool.ntp.org'
+commit system
+EOF
 
-config timeserver 'ntp'
-	option enabled '1'
-	option enable_server '0'
-	list server 'ntp.aliyun.com'
-	list server 'ntp.tencent.com'
-	list server 'cn.pool.ntp.org'
+# If the radio was enumerated before uci_apply_defaults(), configure it now.
+# Otherwise /etc/hotplug.d/ieee80211/20-hyfy-wifi picks it up on the add event.
+/sbin/hyfy-wifi-defaults || true
+
+exit 0

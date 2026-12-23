@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs after /etc/hotplug.d/ieee80211/10-wifi-detect (which calls wifi config and
+# ubus call network.wireless retry). That script only generates a board.json-based
+# /etc/config/wireless; this one applies the immortalwrt-Hyfy SSID/encryption and
+# makes sure the radios are not left disabled.
+[ "$ACTION" = "add" ] || exit 0
+/sbin/hyfy-wifi-defaults || true
+exit 0

@@ -8,6 +8,7 @@ on:
       - 'custom.fragment'
       - 'device.seed.config'
       - 'files/**'
+      - 'patches/**'
       - '.github/workflows/build-hx5-fm1pro.yml'
 
 permissions:

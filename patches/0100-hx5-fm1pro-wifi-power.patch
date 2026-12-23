@@ -1,0 +1,20 @@
+From: immortalwrt-Hyfy builder
+Subject: [PATCH] zx279132: HX5-FM1Pro fix MT7916 PCIe power GPIOs
+
+Upstream DTS lacks wifi-3v3-gpios and uses GPIO 37 for wifi-1v0, so
+zx279132_pcie_common_init() never enables the 3.3V rail and MT7916 is
+not enumerated (no radio in LuCI). Verified against the locally working
+WIFI-FIXED firmware DTB: gpio0 54 = 3.3V, gpio0 48 = 1.0V.
+
+--- a/target/linux/zx279132/dts/zx279132-hx5-fm1pro.dts
++++ b/target/linux/zx279132/dts/zx279132-hx5-fm1pro.dts
+@@ -274,7 +274,8 @@
+ };
+ 
+ &pcie0 {
++	wifi-3v3-gpios = <&gpio0 54 GPIO_ACTIVE_HIGH>;
+ 	wifi-1v8-gpios = <&gpio0 35 GPIO_ACTIVE_HIGH>;
+-	wifi-1v0-gpios = <&gpio0 37 GPIO_ACTIVE_HIGH>;
++	wifi-1v0-gpios = <&gpio0 48 GPIO_ACTIVE_HIGH>;
+ 	reset-gpios = <&gpio0 25 GPIO_ACTIVE_LOW>;
+ 	status = "okay";

@@ -1,0 +1,50 @@
+#!/bin/sh
+# Enable and configure the MT7916 radios once they are enumerated.
+# Safe to run repeatedly (uci-defaults + ieee80211 hotplug events).
+CFG=/etc/config/wireless
+PSKFILE=/etc/hyfy-wifi-psk
+
+[ -f "$CFG" ] || /sbin/wifi config
+[ -f "$CFG" ] || exit 1
+grep -q '^config wifi-device' "$CFG" || exit 1
+
+# Generate one random WPA2 key per device, never a shared factory default.
+if [ ! -s "$PSKFILE" ]; then
+	PSK=$(od -An -N9 -tx1 /dev/urandom | tr -d ' \n')
+	[ "${#PSK}" -ge 16 ] || exit 1
+	umask 077
+	printf '%s\n' "$PSK" > "$PSKFILE"
+	chmod 600 "$PSKFILE"
+fi
+PSK=$(cat "$PSKFILE")
+[ "${#PSK}" -ge 16 ] || exit 1
+
+devices=$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p')
+[ -n "$devices" ] || exit 1
+
+for r in $devices; do
+	uci -q set "wireless.$r.disabled=0"
+	uci -q set "wireless.$r.country='CN'"
+done
+
+for s in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
+	dev=$(uci -q get "wireless.$s.device" || true)
+	band=$(uci -q get "wireless.$dev.band" 2>/dev/null || true)
+	case "$band" in
+		5g|6g) ssid='Hyfy_5G' ;;
+		*)     ssid='Hyfy' ;;
+	esac
+	uci -q set "wireless.$s.disabled=0"
+	uci -q set "wireless.$s.ssid=$ssid"
+	uci -q set "wireless.$s.encryption=psk2+ccmp"
+	uci -q set "wireless.$s.key=$PSK"
+done
+uci -q commit wireless
+
+# Show the key only on the local console/SSH banner (root already owns the box).
+if ! grep -q 'Hyfy Wi-Fi' /etc/banner 2>/dev/null; then
+	printf '\n  Hyfy Wi-Fi: Hyfy / Hyfy_5G   密钥: %s\n  密钥文件: /etc/hyfy-wifi-psk (请首次登录后尽快修改)\n' "$PSK" >> /etc/banner
+fi
+
+/sbin/wifi reload
+exit 0
