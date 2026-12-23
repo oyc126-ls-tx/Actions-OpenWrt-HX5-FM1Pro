@@ -78,6 +78,17 @@
 - FIT：`ARM64 OpenWrt Linux-7.3.9`，load/entry `0x80200000`（64 位），唯一配置 `conf@132SG`，FDT 22,995 字节。
 - 它是 ZWRT（<https://github.com/fxfall/ZWRT>，基于 ImmortalWrt 25.12）的固件，不是 `immortalwrt-wen` 的产物，两边的内核/软件包不能混用。本工程不修改或重打包该文件，只把它作为本机可用性的对照。
 
+### squashfs 拆解结论（功能来源对照）
+
+对该 rootfs 做 sqfs 4.0 / xz 解析后列出 2361 个文件，并从 `/lib/apk/db/installed` 读出 **364 个已安装包**。它是本工程功能清单的主要参照来源：
+
+- `samba4-server 4.22.7-r3`（用户要求的 Samba 4.22.7 即出自这里）、`luci-app-samba4`、`luci-i18n-samba4-zh-cn`、`autosamba`、`wsdd2`。
+- `luci-app-zte-mesh 3.0.0-r12` + `zte-meshd 3.0.0-r19`：LuCI 中文菜单「**Mesh 组网**」（网络拓扑 / 无线与组网 / 节点管理 / 高级设置）。
+- NPU 智能流控：`luci-app-zte-sqm`、`sqm-npu-policy`、`npu-qos`、`kmod-zte-npu`、`kmod-npu-tun`，配置 `/etc/config/sqm-npu`（默认 `enabled=0`）。
+- 策略分流：`luci-app-prism 2.0.0-r17`、`luci-app-flowproxy 2.0.0-r7`、`luci-app-lumen`；主题是 `luci-theme-design` / `aerowrt` / `bootstrap`，**没有**猫点饭、PassWall、zmesh。
+
+**FTTR 结论**：软件层面装了 FTTR 集成（`/usr/share/zte-mesh/backends/fttr-omci.uc` 调 `ubus call zte.fttr status`、读 `/sys/class/net/fttr0`；`luci.zte_mesh` 读写 `zte_fttr` UCI；ACL 含 `zte_fttr`；LuCI 显示 `FTTR` 标签、`FTTR 光回程`、ONU 光功率；`npu.ko` 内含 `zte,companion-fttr`/`fttr0`/`zfp-fttr` 支持），但**没有独立的 `zte-fttrd` 包或 `/etc/config/zte_fttr`**，`/etc/board.d/02_network` 只在 `$NPPT_DT/zte,companion-fttr` 存在时才把 `fttr0` 加进 LAN。实测该固件 DTB 根 `compatible = "zte,hx5-fm1pro","zte,zx279132"`，NPPT 节点只有 `pon` + `ge-ports`，**没有 `zte,companion-fttr`**，且 `/etc/config/zte_mesh` 默认 `enabled=0`。所以这份 HX5-FM1Pro 构建里的下行 FTTR 从光猫能力属于条件启用/预留，不是开箱即用。ZWRT 文档同样把 `zte_hx5_fm1pro` 标为「部分可用」，而把 `zte-fttrd` 写在 G7615AV5（FTTR 主网关 vid=104）上。
+
 对照结论：BootWeb 源码中的 bootcmd 为 `mw.l 0x8c000000 0; nand read 0x8e000000 0x1100000 0x40000; bootm 0x8e000000; setenv bootargs; bootm 0x8c000000; run bootcmd_orig`，即 BootWeb 把 UBI 中的 FIT 载入内存后 `bootm`，不带配置名；`conf@132SG` 只出现在原厂 `bootcmd_orig` 回退命令（`bootm 0x88000240#conf@132SG`）中。因此 `immortalwrt-wen` 默认的 `config-1` 配置名对 BootWeb 引导不是阻断项。本地 `IMMORTALWRT\` 下的 ImmortalWrt 6.18.66 固件使用的就是 `config-1`，其内核大小与设备 `/api/info` 报告的 `kernel_bytes` 一致。若以后脱离 BootWeb、由原厂 U-Boot 直接引导 OpenWrt FIT，才需要另行验证配置名和引导命令（本地 `conf132sg-FIXED` 等文件属于这类实验，本工程不采用）。
 
 ## 构建（需要 Ubuntu 22.04/24.04 或 Debian 12，64 位、ARM64/x86-64）
