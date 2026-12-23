@@ -1,0 +1,23 @@
+# Local build defaults layered onto PONWRT_DEFCONFIG (not a standalone .config).
+# Keep the upstream HX5-FM1Pro device packages and its Wi-Fi calibration path.
+# Firmware name: "immortalwrt-Hyfy". VERSIONOPT prompts are hidden unless IMAGEOPT=y,
+# otherwise make defconfig silently drops CONFIG_VERSION_DIST.
+CONFIG_IMAGEOPT=y
+CONFIG_VERSIONOPT=y
+CONFIG_VERSION_DIST="immortalwrt-Hyfy"
+# Keep image filenames clean (no -SNAPSHOT-<revision> segment).
+# CONFIG_VERSION_FILENAMES is not set
+# CONFIG_VERSION_CODE_FILENAMES is not set
+CONFIG_TARGET_OPTIMIZATION="-Os -pipe"
+CONFIG_TARGET_ROOTFS_SQUASHFS=y
+CONFIG_TARGET_ROOTFS_INITRAMFS=y
+# Optional tools. USB storage, diagnostics and Wi-Fi drivers come with the device.
+CONFIG_PACKAGE_htop=y
+CONFIG_PACKAGE_tcpdump=y
+CONFIG_PACKAGE_nano=y
+# Do not bundle extra kernel modules or extra language packs.
+# CONFIG_PACKAGE_kmod-wireguard is not set
+# CONFIG_PACKAGE_luci-app-openclash is not set
+# Further optional packages can be appended above. Add the same overlay with:
+#   install -Dm755 hx5-fm1pro/files/etc/uci-defaults/99-hx5-cn-defaults <src>/files/etc/uci-defaults/99-hx5-cn-defaults
+# For extra kernel modules, package a signed feed with the same build key.

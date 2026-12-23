@@ -1,1 +1,87 @@
-# Actions-OpenWrt-HX5-FM1Pro
+# HX5-FM1Pro 定制 OpenWrt 项目
+
+目标：中国移动 ZTE HX5-FM1Pro（ZX279132 / 512 MiB RAM / 256 MiB SPI-NAND）
+上游：<https://github.com/czghzh/immortalwrt-wen>
+上游基线：`2cc2f5bcb62a09cc2553fb7e6179e06aabec0bbc`（2026-12-23，master）
+系统：PonWrt，基于 ImmortalWrt / Linux 6.18，软件包管理器 apk。
+设备 profile：`CONFIG_TARGET_zx279132_generic_DEVICE_zte_hx5-fm1pro=y`。
+不要把 ZX279133、ZX279131、G7615 其他版本或带独立 BootWeb 适配的通用镜像当作本机固件。
+
+## 当前交付状态
+
+- 已准备：设备配置种子、首次启动覆盖层和 Linux 构建脚本；覆盖层包含固件名 `immortalwrt-Hyfy`、htop、tcpdump、nano、中国时区与 NTP。
+- 未执行：真实编译、生成固件、固件刷入、实机联网与 PON 注册。
+- 原因：当前工作环境没有可用的 Linux 编译环境；已在本机检查 WSL、Docker 服务与可用工具。文件只完成源码层面的检查。不能将上述文件当作固件，或承诺可直接刷入。
+- 实机检查：仅以只读方式访问 `192.168.1.1` 的 BootWeb 页面和 `/api/info`，没有上传、重建 UBI、改配置或重启。页面为 **BootWeb v2.0**，报告型号 `HX5-FM1Pro (256MB)`，`ubi_ready=true`、`fw_ok=true`、`kernel_bytes=6986576`。核对 BootWeb 源码后确认：`/api/info` 的 `parts` 是用于备份/还原的原厂分区表（`get_mtd_table()`），而 `ubi_ready`/`fw_ok`/`kernel_bytes` 来自对 UBI 分区（kernel2 起）的扫描和 FIT 头校验；因此设备当前已建好 UBI，并存在一个 6,986,576 字节的 FIT 内核，与本地 `IMMORTALWRT\immortalwrt-zx279132-generic-zte_hx5-fm1pro-squashfs-sysupgrade.bin` 的内核大小一致（ImmortalWrt SNAPSHOT r44159-b67b1dada5，Linux 6.18.66）。未写引导，未安装、升级或卸载 BootWeb。
+
+## 目录内容
+
+- `device.seed.config`：裸配置种子，不含由依赖求解生成的全量配置。
+- `custom.fragment`：覆盖在 `make defconfig` 展开后的设备默认配置之上，保留厂商设备包、Wi-Fi 驱动/固件、PON、NP 卸载与中文 LuCI。
+- `files/etc/uci-defaults/99-hx5-cn-defaults`：首次启动的 UCI 设置，用配置标记保证只在首次初始化一次，不关闭 Wi-Fi，不改桥接或光猫参数，不写入密码。
+- `build.sh`：Linux 构建入口。仅对上游固定链接开启精确 SHA 校验；使用自定义 `PONWRT_REPO` 时先自行核对设备 profile 与版本。构建结束后把输出改名为 `immortalwrt-Hyfy-*` 并重建 `sha256sums`。
+
+## 固件名称与产物
+
+- `custom.fragment` 设置 `CONFIG_IMAGEOPT=y`、`CONFIG_VERSIONOPT=y`、`CONFIG_VERSION_DIST="immortalwrt-Hyfy"`，并关闭文件名里的版本号/修订号段（`VERSION_FILENAMES`、`VERSION_CODE_FILENAMES` 未启用）。系统内 `/etc/openwrt_release` 与 LuCI 固件版本显示为 `immortalwrt-Hyfy SNAPSHOT`。
+- OpenWrt 的 `sanitize` 会把发行名转成小写，构建系统原始文件名是 `immortalwrt-hyfy-zx279132-generic-zte_hx5-fm1pro-squashfs-sysupgrade.bin`。`build.sh` 在最后把 `immortalwrt-hyfy-*` 改名为 `immortalwrt-Hyfy-*`，同步 `profiles.json` 并重建 `sha256sums`，最终产物为 `immortalwrt-Hyfy-zx279132-generic-zte_hx5-fm1pro-squashfs-sysupgrade.bin`（另有 `-factory-ubi.bin`、initramfs 等）。改名只影响文件名，不改变包内 `CONTROL`、FIT 和 rootfs。
+- 以上命名逻辑尚未编译验证；若 `make defconfig` 丢弃 `CONFIG_VERSION_DIST`，`build.sh` 会直接报错停止。
+
+## 本地参考固件（ZWRT，仅作对照，不是本工程产物）
+
+`D:\ZTE HX5-FM1Pro\BootWeb-zwrt-zte-zx279133-zte_hx5_fm1pro-squashfs-sysupgrade-2026-12-20_131048.bin`（30,259,461 字节，SHA256 `38c6f14d95ff7515baa7f6da40b723f8e1549699c47b7f611426f40852d086f5`）只读解析结果：
+
+- sysupgrade tar：`sysupgrade-zte_hx5_fm1pro/CONTROL` 为 `BOARD=zte_hx5_fm1pro`，kernel 7,569,620 字节，root 22,681,600 字节 squashfs；尾部 metadata 为 `dist=ZWRT`、`version=25.12-SNAPSHOT`、`revision=r0-4c991df`、`target=zte/zx279133`、`supported_devices=["zte,hx5-fm1pro"]`。
+- FIT：`ARM64 OpenWrt Linux-7.3.9`，load/entry `0x80200000`（64 位），唯一配置 `conf@132SG`，FDT 22,995 字节。
+- 它是 ZWRT（<https://github.com/fxfall/ZWRT>，基于 ImmortalWrt 25.12）的固件，不是 `immortalwrt-wen` 的产物，两边的内核/软件包不能混用。本工程不修改或重打包该文件，只把它作为本机可用性的对照。
+
+对照结论：BootWeb 源码中的 bootcmd 为 `mw.l 0x8c000000 0; nand read 0x8e000000 0x1100000 0x40000; bootm 0x8e000000; setenv bootargs; bootm 0x8c000000; run bootcmd_orig`，即 BootWeb 把 UBI 中的 FIT 载入内存后 `bootm`，不带配置名；`conf@132SG` 只出现在原厂 `bootcmd_orig` 回退命令（`bootm 0x88000240#conf@132SG`）中。因此 `immortalwrt-wen` 默认的 `config-1` 配置名对 BootWeb 引导不是阻断项。本地 `IMMORTALWRT\` 下的 ImmortalWrt 6.18.66 固件使用的就是 `config-1`，其内核大小与设备 `/api/info` 报告的 `kernel_bytes` 一致。若以后脱离 BootWeb、由原厂 U-Boot 直接引导 OpenWrt FIT，才需要另行验证配置名和引导命令（本地 `conf132sg-FIXED` 等文件属于这类实验，本工程不采用）。
+
+## 构建（需要 Ubuntu 22.04/24.04 或 Debian 12，64 位、ARM64/x86-64）
+
+请用原生 Linux 的**非 root** 用户在一个大小写敏感的 ext4 等文件系统上工作。至少预留 40 GiB 空闲空间，建议 12 GiB 以上内存，部分 OpenWrt 目标仍需准备好交换空间。不要在 NTFS 盘或 /mnt/c 直接编译。执行脚本前由管理员安装编译依赖，可用仓库 README 中的 apt 清单（或 `apt-get install` 时改为 `sudo apt-get install`）。
+
+```sh
+bash hx5-fm1pro/build.sh "$HOME/hx5-fm1pro-build"
+```
+脚本会把下载标准输入接到空设备，并启用详细输出，避免哈希确认等待键盘输入。它不会格式化磁盘，不会自动安装任何系统包，不会对 192.168.1.1 执行任何操作。下载失败时保留上一步已经校验的 `.config`，进入已有的 `immortalwrt-wen` 目录，执行 `make download -j$(nproc) V=sc </dev/null`，再执行 `make -j$(nproc) V=sc`。脚本重跑时复用该目录的源码和配置，不覆盖已有的本地 `files` 文件。不要提交私有签名密钥或包含凭据的配置。
+
+正式产物位于 `immortalwrt-wen/bin/targets/zx279132/generic/`，文件名以 `immortalwrt-Hyfy-zx279132-generic-zte_hx5-fm1pro-` 开头。上游仓库的编译说明列出 `factory-ubi.bin`、`sysupgrade.bin` 和 `-initramfs-uImage.itb` 内存镜像；本工程据当前 `target/linux/zx279132/image/generic.mk` 的设备定义编写构建配置，尚未编译验证。不要仅凭后缀认定文件可以刷写。必须核对镜像尾部 metadata 里 `supported_devices` 同时包含 `zte,hx5-fm1pro` 与预期平台，且非空、校验值匹配；由 sysupgrade 完整校验包后才允许使用。
+
+## GitHub Actions 云端构建（无本地 Linux 环境时）
+
+本目录已包含 `.github/workflows/build-hx5-fm1pro.yml`，可在 GitHub 托管 runner（`ubuntu-24.04`，4 核、16 GiB 内存，流程内释放磁盘并增加 8 GiB swap）上编译。**没有在本工程上实际跑过这条 workflow**，首次运行可能需要根据日志调整依赖或超时。
+
+注意：账号下现有的 `Actions-OpenWrt-RTL9617C` 仓库及其 workflow 面向 Realtek RTL9617C/Taurus，与 ZTE ZX279132 的 HX5-FM1Pro 平台不同，不能直接套用，也不要把本 workflow 塞进那个仓库。`ponwrt` 只是 `pbs05/ponwrt` 的 fork，同样不是本机专用构建。
+
+使用方法：
+
+1. 在 GitHub 新建一个空仓库（例如 `Actions-OpenWrt-HX5-FM1Pro`），把本 `hx5-fm1pro/` 目录下的全部文件（含隐藏的 `.github/`）推到仓库根目录。
+2. 打开仓库 Actions 页面，如提示需启用 workflow 则启用；选择 **HX5-FM1Pro OpenWrt Builder** → **Run workflow**（默认分支即可）。也可以修改 `custom.fragment` 或 `files/` 后 push 触发。
+3. 流程固定克隆上游 `czghzh/immortalwrt-wen` 的 `2cc2f5bcb62a09cc2553fb7e6179e06aabec0bbc`，依次执行 `build.sh`、校验 `sha256sums`，并把 `bin/targets/zx279132/generic/` 上传为 artifact `immortalwrt-Hyfy-<运行编号>`（保留 30 天）。
+4. 下载 artifact 后核对 `hx5-fm1pro-sha256.txt` 与 `sha256sums`；固件名应以 `immortalwrt-Hyfy-` 开头并包含 `zte_hx5-fm1pro`。免费托管 runner 单任务上限 6 小时，流程设为 355 分钟；若超时，需要减少包或改用更大/自托管 runner。仓库公开时构建日志和固件对所有人可见，不要加入私有密钥或凭据。
+5. 云端编译只生成固件，不会访问 `192.168.1.1`。拿到产物后仍须按下面“刷写前提”核对现有 BootWeb 与 UBI 状态再操作。
+
+## 刷写前提（尚未在设备上执行）
+
+1. 实测恢复台识别为 `HX5-FM1Pro (256MB)`，其 HX5-FM1Pro / ZX279132 设备身份和后续分区边界与上游设备表及本机 DTS 的偏移吻合。但这只是恢复台上报的信息，不等于已独立验证芯片、U-Boot 构建版本、OpenWrt 驱动或镜像兼容性。该页面实际提供 `factory-ubi.bin`、`sysupgrade.bin` 上传入口，没有单独的 `.itb` 上传入口；未用固件试刷。进入恢复台不表示以后每次重启都会停在这里。不要用“更新 BootWeb”栏上传系统固件。
+2. 刷机前在 BootWeb 页面用“全部分区备份下载”保存全部原始分区，并核对每个文件大小与 `/api/info` 的 `parts` 一致。当前设备 API 实际返回 11 个分区（idx 0–10）：`u-boot` 3 MiB、`others` 2 MiB、`parameter_tags` 2 MiB、`wlan` 2 MiB、`usercfg` 8 MiB、`middle` 6 MiB、`kernel1` 40 MiB、`kernel2` 40 MiB、`osgi1` 50 MiB、`osgi2` 50 MiB、`plugin_data` 53 MiB。页面 HTML 源码里静态的 `bootrom (128K)` 等标签是占位文本，会被 JS 用 `/api/info` 返回值替换，以 API 和实际按钮为准。敏感数据不要上传公共论坛或仓库；不要擦除引导、设备身份参数及光模块/Wi-Fi 校准区。
+3. 上游的 HX5-FM1Pro、G7615 移动版等设备使用 64-bit FIT；本工程依赖 `image/Makefile` 的地址转换和设备定义。当前页面识别的是本工程目标的 BootWeb 恢复台，**不是需要额外安装或更新 BootWeb 的依据**。该页面提示重建 UBI 会重写 kernel2 后的原厂数据，未确认完整备份可读且校验正常前，不点击“重建 UBI”、刷写、重启或还原。
+4. 已确认本机通过 BootWeb 提供恢复台，不默认安装、升级、卸载或重新写引导。上游说明：<https://github.com/czghzh/BootWeb>。BootWeb 的 `/api/info` 中 `parts` 是静态原厂分区表（用于备份/还原）；`ubi_ready=true` 表示扫描到 UBI 结构，`fw_ok=true` 表示 FIT 头校验通过，`kernel_bytes` 为 FIT 总大小。设备当前已经处于“UBI 已建立且存在 ImmortalWrt 固件”的状态，说明此前执行过重建/刷写；kernel2 起的原厂后端分区已被 UBI 覆盖。按 BootWeb 说明，这种情况下回原厂必须用备份还原被覆盖的原厂分区（API idx 7–10：`kernel2`、`osgi1`、`osgi2`、`plugin_data`），不能只靠保留的 `kernel1`。因此再次刷写前必须先完成并校验全分区离线备份，且新固件尚未验证可启动。
+5. BootWeb `/api/info` 实际返回的原厂分区表（idx / 名称 / 大小 / 偏移）：0 `u-boot` 3 MiB @0x0；1 `others` 2 MiB @0x300000；2 `parameter_tags` 2 MiB @0x500000；3 `wlan` 2 MiB @0x700000；4 `usercfg` 8 MiB @0x900000；5 `middle` 6 MiB @0x1100000；6 `kernel1` 40 MiB @0x1700000；7 `kernel2` 40 MiB @0x3f00000；8 `osgi1` 50 MiB @0x6700000；9 `osgi2` 50 MiB @0x9900000；10 `plugin_data` 53 MiB @0xcb00000（结束于 0x10000000）。重建后 `0x3f00000..0x10000000` 是 193 MiB 的单一 UBI 区，与 DTS 一致。这些是 BootWeb 备份/还原界面使用的原厂表，不是 OpenWrt 运行时的 `/proc/mtd`；后者以 DTS 为准（例如只读 `kernel1` 槽在 0x1700000、6 MiB `middle` 在 0x1100000），两套编号不要混用。
+
+## 上机验收（待实际刷入后执行）
+
+设计默认：LuCI `http://192.168.1.1`、用户 `root`、首次无密码；首次登录立即在 LuCI 设置强密码并启用 WPA2/WPA3 无线加密，关闭不必要的广域管理。不要把默认 Wi-Fi 密码或管理密码设成全局通用值。
+
+- 用新内核确认引导日志、平台、系统版本；确认持久化目录和重启后主机名 `HX5-FM1Pro`。
+- `ip -br link` / `ip -br addr`、`iw dev`、`iwinfo`：2.5G 口、三个千兆口及 2.4/5G Wi-Fi；上游标记 LAN1 为 2500base-x。
+- `cat /proc/mtd`、`ubinfo -a`：校准区只读、UBI 卷挂载正常；不得将闪存中保护分区的“可写属性”当作授权。
+- `luci-app-pon`：光功率、模式和运营商注册。若宽带注册失败，不可修改其他用户的设备身份、校准和 SN。需要确认 GPON（按厂商/自用线路），工程 README 把 HX5 列为 GPON 设备。
+- 用 `zcat /proc/config.gz` 或 `apk list --installed`、`ethtool` 和上游硬件状态页检查 NP/WOE 及丢包情况；待验证 NAT、PPPoE、IPv6、5G 满速、双 USB、冷启动、掉电恢复。
+- 不包含 VoLTE/POTS 语音功能；不自动承诺光猫下行 FTTR、特定运营商 OMCI 配置或 Web 登录行为可用。不兼容跨 SoC 或未确认的 BootWeb 镜像。
+- 遇到连网失败或只有 192.168.1.1 恢复台，先保留日志，从隔离环境读取系统状态，再恢复原厂备份/进入已确认的恢复引导；不要盲目重复刷写。
+
+## 后续可定制方向
+
+如升级自定义软件包，检查 `make defconfig` 展开后的配置是否仍开启本机 Wi-Fi、xPON 与卸载；额外内核模块必须使用同一次构建的签名包。要加桥接 PON 与路由的软件包不改变原厂登录，需要另行设计接入拓扑与认证；只替换系统不能自动迁入运营商的 LOID、SN、PPPoE 等配置。

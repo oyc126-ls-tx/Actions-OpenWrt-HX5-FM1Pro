@@ -1,0 +1,13 @@
+config system
+	option hostname 'HX5-FM1Pro'
+	option timezone 'CST-8'
+	option zonename 'Asia/Shanghai'
+	option ttylogin '0'
+	set system.hx5_cn='system'
+
+config timeserver 'ntp'
+	option enabled '1'
+	option enable_server '0'
+	list server 'ntp.aliyun.com'
+	list server 'ntp.tencent.com'
+	list server 'cn.pool.ntp.org'

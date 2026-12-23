@@ -1,0 +1,82 @@
+name: HX5-FM1Pro OpenWrt Builder
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'build.sh'
+      - 'custom.fragment'
+      - 'device.seed.config'
+      - 'files/**'
+      - '.github/workflows/build-hx5-fm1pro.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hx5-fm1pro-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build zte_hx5-fm1pro firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - name: Checkout builder repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: false
+
+      - name: Add swap space
+        run: |
+          sudo fallocate -l 8G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          swapon --show
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
+            g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
+            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
+            libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano \
+            ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
+            python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
+            upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+
+      - name: Build HX5-FM1Pro firmware
+        run: |
+          bash build.sh "$RUNNER_TEMP/hx5-fm1pro-build"
+
+      - name: Verify and checksum artifacts
+        run: |
+          ART="$RUNNER_TEMP/hx5-fm1pro-build/immortalwrt-wen/bin/targets/zx279132/generic"
+          cd "$ART"
+          ls -lh
+          ls immortalwrt-Hyfy-*zte_hx5-fm1pro* >/dev/null
+          test -s sha256sums
+          sha256sum -c sha256sums --ignore-missing
+          find . -maxdepth 1 -type f -name 'immortalwrt-Hyfy-*' -print0 | sort -z | xargs -0 sha256sum | tee hx5-fm1pro-sha256.txt
+          test -s hx5-fm1pro-sha256.txt
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-Hyfy-${{ github.run_number }}
+          path: ${{ runner.temp }}/hx5-fm1pro-build/immortalwrt-wen/bin/targets/zx279132/generic/
+          if-no-files-found: error
+          retention-days: 30
