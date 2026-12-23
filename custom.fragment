@@ -11,6 +11,17 @@ CONFIG_VERSION_DIST="immortalwrt-Hyfy"
 CONFIG_TARGET_OPTIMIZATION="-Os -pipe"
 CONFIG_TARGET_ROOTFS_SQUASHFS=y
 CONFIG_TARGET_ROOTFS_INITRAMFS=y
+# airoha-pon-daemons (OMCI/OAM) is Rust-based. Upstream moved off the old
+# rust/host package to the tools/rust toolchain; without this, the build
+# fails with "cargo: No such file or directory" (Error 127).
+CONFIG_DEVEL=y
+CONFIG_RUST_TOOLCHAINOPTS=y
+CONFIG_RUST_TOOLCHAIN_PREBUILT=y
+# Avoid pulling in LLVM/bindgen for kernel Rust, which is not needed here.
+# CONFIG_KERNEL_RUST is not set
+# CONFIG_BUILD_BINDGEN is not set
+# CONFIG_USE_CBINDGEN is not set
+# CONFIG_USE_CORROSION is not set
 # Optional tools. USB storage, diagnostics and Wi-Fi drivers come with the device.
 CONFIG_PACKAGE_htop=y
 CONFIG_PACKAGE_tcpdump=y

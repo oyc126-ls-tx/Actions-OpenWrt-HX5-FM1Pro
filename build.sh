@@ -43,6 +43,7 @@ grep -q '^CONFIG_VERSION_DIST="immortalwrt-Hyfy"$' .config || { echo "Firmware n
 grep -q '^CONFIG_PACKAGE_luci-app-pon=y$' .config || { echo "PON UI unavailable; do not make a flashable build." >&2; exit 1; }
 grep -q '^CONFIG_PACKAGE_kmod-mt7916-firmware=y$' .config || { echo "Wi-Fi calibration/firmware package unavailable." >&2; exit 1; }
 grep -q '^CONFIG_PACKAGE_tcpdump=y$' .config || { echo "Custom tools not selected; stopping." >&2; exit 1; }
+grep -q '^CONFIG_USE_RUST_TOOLCHAIN=y$' .config || { echo "Rust toolchain not enabled; airoha-pon-daemons will fail without cargo." >&2; exit 1; }
 if [ "$(stat -c %d -- "$HERE")" -eq "$(stat -c %d -- "$OUT")" ] && [ ! -e files ] && [ ! -L files ]; then
   cp -a -- "$HERE/files" files
 else
