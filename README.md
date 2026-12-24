@@ -15,8 +15,11 @@
   - `immortalwrt-Hyfy-zx279132-generic-zte_hx5-fm1pro-squashfs-factory-ubi.bin`（16,908,288 字节，SHA256 `050a507cf9a3a443350e3ff42dd38b77a7c12c62da50ecee7d6e77a1a98a8a03`）
   - `immortalwrt-Hyfy-zx279132-generic-zte_hx5-fm1pro-initramfs-uImage.itb`（18,130,128 字节，SHA256 `9abc322f1659699161b9d533f979bd40a43bf169ef0645d89f01b9cc351bd46a`）
   - 完整校验见 `hx5-fm1pro-firmware/sha256sums`；包含 htop、tcpdump、nano、airoha-pond（PON 守护进程）、kmod-mt7916-firmware、luci-app-pon 与中文界面。
-- **第 2 轮改动（本轮，等待云端编译验证）**：修复 Wi-Fi 供电 GPIO、默认开启无线、加入 PassWall、猫点饭主题/仪表盘、Samba 4.22.7。详见下方「本轮功能清单与落地状态」；RUN #3 的产物仍是可用的回退固件。
-- RUN #3 固件已由用户刷入并从 `http://192.168.1.1/cgi-bin/luci/` 确认 LuCI 页面时间与新固件一致，但**用户反馈 LuCI 里看不到「无线」菜单**，由此定位到 DTS 供电 GPIO 根因（见下节）。本轮就是针对该问题的修复版。
+- **第 2 轮固件已编译成功（RUN #7，commit `df573b3`，2026-12-24 03:34 UTC，全部步骤通过，Build 步骤 1h35m）**，产物目录 `hx5-fm1pro-firmware-v2/`：Wi-Fi 供电 GPIO 修复 + 默认开无线 + 猫点饭主题/仪表盘 + htop/tcpdump/nano + 中文 LuCI；PassWall 与 Samba 已按用户要求砍掉（manifest 核对无 `passwall`/`samba`）。内嵌 DTB 实测：`wifi-3v3-gpios`=gpio0 54、`wifi-1v0-gpios`=gpio0 48、旧 37 已消失；rootfs 含 `/sbin/hyfy-wifi-defaults`、`/etc/hotplug.d/ieee80211/20-hyfy-wifi`、`/etc/uci-defaults/99-hx5-cn-defaults`；`sha256sums` 8 项全部 OK，尾部 metadata `supported_devices=["zte,hx5-fm1pro"]`、`dist=immortalwrt-Hyfy`、`target=zx279132/generic`。
+  - `immortalwrt-Hyfy-zx279132-generic-zte_hx5-fm1pro-squashfs-sysupgrade.bin`（16,128,271 字节，SHA256 `909e34e83346f851a792daa8b7f9572a401cd82a24057ac494f6f0fae3eed0ee`）
+  - `immortalwrt-Hyfy-zx279132-generic-zte_hx5-fm1pro-squashfs-factory-ubi.bin`（17,039,360 字节，SHA256 `b4fec266ef53ebd1143ace6c7e9c920ce710fbf1158a3b42cd9d53678cb6324f`）
+  - `immortalwrt-Hyfy-zx279132-generic-zte_hx5-fm1pro-initramfs-uImage.itb`（18,323,764 字节，SHA256 `76ee5dacc2d9ba11e5f4c3440a14de1370900713f0c3c183ff8c7afdcbc13c55`）
+- RUN #3 固件已由用户刷入并从 `http://192.168.1.1/cgi-bin/luci/` 确认 LuCI 页面时间与新固件一致，但**用户反馈 LuCI 里看不到「无线」菜单**，由此定位到 DTS 供电 GPIO 根因（见下节）。RUN #7 即针对该问题的修复版，**尚未刷入实机验证**。
 - **未执行**：助手未登录设备、未刷写、未重启、未改实机配置；联网与 PON 注册未由助手验证。云端编译成功只证明固件产物有效，不等于已在这台设备上验证功能完整。
 - 实机检查：仅以只读方式访问 `192.168.1.1` 的 BootWeb 页面和 `/api/info`，没有上传、重建 UBI、改配置或重启。页面为 **BootWeb v2.0**，报告型号 `HX5-FM1Pro (256MB)`，`ubi_ready=true`、`fw_ok=true`、`kernel_bytes=6986576`。核对 BootWeb 源码后确认：`/api/info` 的 `parts` 是用于备份/还原的原厂分区表（`get_mtd_table()`），而 `ubi_ready`/`fw_ok`/`kernel_bytes` 来自对 UBI 分区（kernel2 起）的扫描和 FIT 头校验；因此设备当前已建好 UBI，并存在一个 6,986,576 字节的 FIT 内核，与本地 `IMMORTALWRT\immortalwrt-zx279132-generic-zte_hx5-fm1pro-squashfs-sysupgrade.bin` 的内核大小一致（ImmortalWrt SNAPSHOT r44159-b67b1dada5，Linux 6.18.66）。未写引导，未安装、升级或卸载 BootWeb。
 
