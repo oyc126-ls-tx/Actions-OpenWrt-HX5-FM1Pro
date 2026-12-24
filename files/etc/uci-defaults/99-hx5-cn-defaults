@@ -17,6 +17,45 @@ add_list system.ntp.server='cn.pool.ntp.org'
 commit system
 EOF
 
+# --- Front-panel LEDs (HX5-FM1Pro) ---------------------------------------
+# Board 01_leds binds green:wlan to "netdev phy0-ap0" which never lights the
+# WLAN LED; the mt76 driver's phy0tpt trigger is what ZWRT uses. LAN2-4 have
+# no board binding at all, so wire them to their netdev link/traffic too.
+# Only add entries that are missing so an existing user config wins.
+uci -q batch <<'EOF'
+set system.led_lan2='led'
+set system.led_lan2.name='LAN2'
+set system.led_lan2.sysfs='green:lan-2'
+set system.led_lan2.trigger='netdev'
+set system.led_lan2.dev='lan2'
+set system.led_lan2.mode='link tx rx'
+set system.led_lan3='led'
+set system.led_lan3.name='LAN3'
+set system.led_lan3.sysfs='green:lan-3'
+set system.led_lan3.trigger='netdev'
+set system.led_lan3.dev='lan3'
+set system.led_lan3.mode='link tx rx'
+set system.led_lan4='led'
+set system.led_lan4.name='LAN4'
+set system.led_lan4.sysfs='green:lan-4'
+set system.led_lan4.trigger='netdev'
+set system.led_lan4.dev='lan4'
+set system.led_lan4.mode='link tx rx'
+commit system
+EOF
+
+# WLAN LED: use phy0tpt unless the user already configured a trigger.
+if [ "$(uci -q get system.led_wlan.trigger)" != "phy0tpt" ]; then
+	uci -q set system.led_wlan=led
+	uci -q set system.led_wlan.name='WLAN'
+	uci -q set system.led_wlan.sysfs='green:wlan'
+	uci -q set system.led_wlan.trigger='phy0tpt'
+	uci -q delete system.led_wlan.dev
+	uci -q delete system.led_wlan.mode
+	uci -q commit system
+fi
+/etc/init.d/led restart >/dev/null 2>&1 || true
+
 # If the radio was enumerated before uci_apply_defaults(), configure it now.
 # Otherwise /etc/hotplug.d/ieee80211/20-hyfy-wifi picks it up on the add event.
 /sbin/hyfy-wifi-defaults || true
