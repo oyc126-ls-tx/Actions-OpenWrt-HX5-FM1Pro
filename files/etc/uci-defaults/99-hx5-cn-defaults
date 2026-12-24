@@ -15,8 +15,6 @@ add_list system.ntp.server='ntp.aliyun.com'
 add_list system.ntp.server='ntp.tencent.com'
 add_list system.ntp.server='cn.pool.ntp.org'
 commit system
-set luci.main.mediaurlbase='/luci-static/maofan'
-commit luci
 EOF
 
 # If the radio was enumerated before uci_apply_defaults(), configure it now.
