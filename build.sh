@@ -61,6 +61,14 @@ if ! grep -q 'xgpon-apd-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;' "$DTS"; then
   patch -p1 --forward < "$HERE/patches/0300-hx5-fm1pro-pon-apd-power.patch"
 fi
 grep -q 'xgpon-apd-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "PON APD GPIO DTS patch was not applied." >&2; exit 1; }
+# LAN1 (2.5G RTL8221B) LED is gpio0 37 on HX5-FM1Pro, same as G7615 CMCC;
+# the upstream HX5 DTS used gpio0 68 (LAN2's line) so LAN1 LED never lit.
+python3 - "$DTS" <<'PY' || { echo "LAN1 LED GPIO patch was not applied." >&2; exit 1; }
+import re, sys
+s = open(sys.argv[1]).read()
+m = re.search(r"led_lan1:\s*led-lan1\s*\{[^}]*\}", s)
+sys.exit(0 if m and "gpios = <&gpio0 37 GPIO_ACTIVE_LOW>;" in m.group(0) else 1)
+PY
 grep -q 'devm_gpiod_get_optional(dev, "xgpon-apd"' "$XPONSRC/zx279132-bosa.c" || { echo "PON APD GPIO driver patch was not applied." >&2; exit 1; }
 grep -q 'zx_bosa_set_apd_power(xpon->bosa, true)' "$XPONSRC/zx279132-xpon-main.c" || { echo "PON APD lazy power-up patch was not applied." >&2; exit 1; }
 

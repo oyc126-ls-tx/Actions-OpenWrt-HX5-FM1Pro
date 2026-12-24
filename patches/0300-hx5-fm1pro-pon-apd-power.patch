@@ -1,5 +1,5 @@
 From: immortalwrt-Hyfy builder
-Subject: [PATCH] zx279132: HX5-FM1Pro enable PON APD bias supply (gpio0.3)
+Subject: [PATCH] zx279132: HX5-FM1Pro enable PON APD bias supply (gpio0.3) + LAN1 LED GPIO
 
 The HX5-FM1Pro uplink GN28L95 BOSA gets its APD bias from
 PON_POWER_ON = gpio0.3 (named xgpon-apd-gpios in ZWRT's HX5 DTS).
@@ -18,8 +18,21 @@ early gpio-hog on cold boot with fiber plugged in.
 Verified on hardware: raising gpio0.3 turns optical_signal to 1,
 rx_power to -13.3 dBm and the ONU registers to O5.
 
+Also fix led_lan1 to gpio0 37 (same as G7615 CMCC). On HX5-FM1Pro the
+2.5G RTL8221B LAN1 LED is driven by gpio0 37; gpio0 68 is LAN2's line,
+so with gpio0 68 the LED never followed the lan1 netdev trigger.
+
 --- a/target/linux/zx279132/dts/zx279132-hx5-fm1pro.dts
 +++ b/target/linux/zx279132/dts/zx279132-hx5-fm1pro.dts
+@@ -91,7 +91,7 @@
+ 			color = <LED_COLOR_ID_GREEN>;
+ 			function = LED_FUNCTION_LAN;
+ 			function-enumerator = <1>;
+-			gpios = <&gpio0 68 GPIO_ACTIVE_LOW>;
++			gpios = <&gpio0 37 GPIO_ACTIVE_LOW>;
+ 		};
+ 
+ 		led_wps: led-wps {
 @@ -188,6 +188,15 @@
  		tx-power-gpios = <&gpio0 34 GPIO_ACTIVE_LOW>;
  		rx-sd-gpios = <&gpio0 33 GPIO_ACTIVE_LOW>;
