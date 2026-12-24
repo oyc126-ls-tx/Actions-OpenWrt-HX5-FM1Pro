@@ -11,6 +11,10 @@ CONFIG_VERSION_DIST="immortalwrt-Hyfy"
 CONFIG_TARGET_OPTIMIZATION="-Os -pipe"
 CONFIG_TARGET_ROOTFS_SQUASHFS=y
 CONFIG_TARGET_ROOTFS_INITRAMFS=y
+# Compiler cache. build.sh symlinks $SRC/.ccache to $HX5_CACHE_DIR/ccache when
+# GitHub Actions restores it, so repeated builds reuse toolchain/package objects.
+# First (cold) build is not faster; savings appear on subsequent runs.
+CONFIG_CCACHE=y
 # airoha-pon-daemons (OMCI/OAM) is Rust-based. Upstream moved off the old
 # rust/host package to the tools/rust toolchain; without this, the build
 # fails with "cargo: No such file or directory" (Error 127).
@@ -23,33 +27,12 @@ CONFIG_RUST_TOOLCHAIN_PREBUILT=y
 # CONFIG_USE_CBINDGEN is not set
 # CONFIG_USE_CORROSION is not set
 
-# --- PassWall (透明代理 / 策略分流) -----------------------------------------
-# From the immortalwrt/luci feed. Only two proxy cores are bundled to keep the
-# 256 MiB SPI-NAND image small; the other INCLUDE_* options default to y on
-# aarch64 and would pull in Haproxy, SmartDNS and every plugin.
-CONFIG_PACKAGE_luci-app-passwall=y
-CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=y
-CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray=y
-CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SingBox=y
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Haproxy is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Hysteria is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_NaiveProxy is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadow_TLS is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Simple_Obfs is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SmartDNS is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Geodata is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Geoview is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray_Plugin is not set
-
-# --- 网络共享 / Samba 4.22.7 -------------------------------------------------
-# build.sh pins feeds/packages/net/samba4/Makefile to PKG_VERSION 4.22.7 with
-# the verified upstream tarball hash; all 13 feed patches apply to 4.22.7.
-CONFIG_PACKAGE_samba4-server=y
-CONFIG_PACKAGE_luci-app-samba4=y
-CONFIG_PACKAGE_luci-i18n-samba4-zh-cn=y
+# --- PassWall 与 Samba：按用户要求砍掉以加快编译 ------------------------------
+# PassWall 的 Go 核心（Xray/SingBox）与 Samba 4.22.7 的 waf/Python 编译是构建
+# 最慢的部分。用户选择本轮先保 Wi-Fi 与主题，去掉这两个功能；对应配置与
+# build.sh 的版本固定/补丁注入一并移除，并加断言确保不会被依赖重新拉入。
+# CONFIG_PACKAGE_luci-app-passwall is not set
+# CONFIG_PACKAGE_samba4-server is not set
 
 # --- 猫点饭 MaoFan 主题 / 仪表盘 (custom "maofan" feed in build.sh) -----------
 CONFIG_PACKAGE_luci-theme-maofan=y

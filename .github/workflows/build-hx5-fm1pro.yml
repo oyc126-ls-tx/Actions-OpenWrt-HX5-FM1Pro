@@ -23,6 +23,8 @@ jobs:
     name: Build zte_hx5-fm1pro firmware
     runs-on: ubuntu-24.04
     timeout-minutes: 355
+    env:
+      HX5_CACHE_DIR: ${{ runner.temp }}/hx5-cache
     steps:
       - name: Checkout builder repository
         uses: actions/checkout@v4
@@ -61,9 +63,25 @@ jobs:
             python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
             upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
 
+      - name: Restore build cache (dl + ccache)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/hx5-cache/dl
+            ${{ runner.temp }}/hx5-cache/ccache
+          key: hx5-cache-${{ hashFiles('build.sh', 'custom.fragment', 'device.seed.config', 'patches/**') }}-${{ github.run_number }}
+          restore-keys: |
+            hx5-cache-${{ hashFiles('build.sh', 'custom.fragment', 'device.seed.config', 'patches/**') }}-
+            hx5-cache-
+
       - name: Build HX5-FM1Pro firmware
         run: |
+          # Cap ccache so the saved cache stays well under GitHub's 10 GiB limit.
+          mkdir -p "$HX5_CACHE_DIR/ccache"
+          ccache -M 3G
+          ccache -s
           bash build.sh "$RUNNER_TEMP/hx5-fm1pro-build"
+          CCACHE_DIR="$HX5_CACHE_DIR/ccache" ccache -s
 
       - name: Verify and checksum artifacts
         run: |

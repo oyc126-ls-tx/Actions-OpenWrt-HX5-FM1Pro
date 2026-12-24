@@ -27,6 +27,15 @@ if [ -z "${PONWRT_REPO:-}" ] && ! grep -q '^define Device/zte_hx5-fm1pro$' "$SRC
 fi
 cd -- "$SRC"
 
+# --- Optional external cache (dl/ + ccache) ----------------------------------
+# GitHub Actions restores these outside $OUT so the empty-directory guard above
+# stays intact; symlink them into the source tree so downloads and ccache hit.
+if [ -n "${HX5_CACHE_DIR:-}" ] && [ -d "$HX5_CACHE_DIR" ]; then
+  mkdir -p -- "$HX5_CACHE_DIR/dl" "$HX5_CACHE_DIR/ccache"
+  [ -e "$SRC/dl" ] || ln -s -- "$HX5_CACHE_DIR/dl" "$SRC/dl"
+  [ -e "$SRC/.ccache" ] || ln -s -- "$HX5_CACHE_DIR/ccache" "$SRC/.ccache"
+fi
+
 # --- Fix MT7916 PCIe power GPIOs ---------------------------------------------
 # Without wifi-3v3-gpios (gpio0 54) and with wifi-1v0 on gpio0 37, the upstream
 # DTS never powers the Wi-Fi chip: no /sys/class/ieee80211 radio, no wireless
@@ -52,21 +61,9 @@ fi
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
-# --- Pin Samba to the requested 4.22.7 --------------------------------------
-# immortalwrt/packages master ships 4.24.5; 4.22.7 is the requested version.
-# upstream tarball sha256 verified locally; all 13 feed patches dry-run clean.
-SMBMK=feeds/packages/net/samba4/Makefile
-[ -f "$SMBMK" ] || { echo "samba4 feed Makefile missing." >&2; exit 1; }
-sed -i -e 's/^PKG_VERSION:=.*/PKG_VERSION:=4.22.7/' \
-       -e 's/^PKG_HASH:=.*/PKG_HASH:=12195811d4542f661536e9055b44d58c53020412beafaae205e227bf72f6a497/' "$SMBMK"
-grep -q '^PKG_VERSION:=4.22.7$' "$SMBMK" || { echo "Samba version pin failed." >&2; exit 1; }
-# RUN #4 failed here: bundled cmocka redefines uintptr_t as "unsigned int" on
-# musl/aarch64, conflicting with the toolchain's "unsigned long". Add a feed
-# patch (applied last by OpenWrt's patch-kernel.sh) that defers to <stdint.h>.
-SMBPATCHDIR=feeds/packages/net/samba4/patches
-[ -d "$SMBPATCHDIR" ] || { echo "samba4 feed patches directory missing." >&2; exit 1; }
-cp -- "$HERE/patches/0200-samba4-cmocka-uintptr.patch" "$SMBPATCHDIR/999-cmocka-uintptr_t.patch"
-grep -q 'UINTPTR_MAX' "$SMBPATCHDIR/999-cmocka-uintptr_t.patch" || { echo "cmocka fix not installed." >&2; exit 1; }
+# Samba and PassWall were intentionally cut (user request: faster build). The
+# Samba 4.22.7 pin and cmocka patch from RUN #4/#5 are removed with them; the
+# patches stay in patches/ as reference for a future re-add.
 
 # Preserve upstream packages and calibration support; merge only our extra options.
 cat > .config <<'EOF'
@@ -84,8 +81,9 @@ grep -q '^CONFIG_PACKAGE_luci-app-pon=y$' .config || { echo "PON UI unavailable;
 grep -q '^CONFIG_PACKAGE_kmod-mt7916-firmware=y$' .config || { echo "Wi-Fi calibration/firmware package unavailable." >&2; exit 1; }
 grep -q '^CONFIG_PACKAGE_tcpdump=y$' .config || { echo "Custom tools not selected; stopping." >&2; exit 1; }
 grep -q '^CONFIG_USE_RUST_TOOLCHAIN=y$' .config || { echo "Rust toolchain not enabled; airoha-pon-daemons will fail without cargo." >&2; exit 1; }
-grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config || { echo "PassWall missing; check the luci feed." >&2; exit 1; }
-grep -q '^CONFIG_PACKAGE_samba4-server=y$' .config || { echo "samba4-server missing; check the packages feed." >&2; exit 1; }
+if grep -qE '^CONFIG_PACKAGE_(luci-app-passwall|samba4-server|samba4)=y$' .config; then
+  echo "Samba or PassWall was pulled in despite being cut; refusing slow build." >&2; exit 1
+fi
 grep -q '^CONFIG_PACKAGE_luci-theme-maofan=y$' .config || { echo "MaoFan theme missing; check the maofan feed." >&2; exit 1; }
 grep -q '^CONFIG_PACKAGE_wpad-basic-mbedtls=y$' .config || { echo "WPA supplicant missing; Wi-Fi cannot be enabled." >&2; exit 1; }
 if [ "$(stat -c %d -- "$HERE")" -eq "$(stat -c %d -- "$OUT")" ] && [ ! -e files ] && [ ! -L files ]; then
