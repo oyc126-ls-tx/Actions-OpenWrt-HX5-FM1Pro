@@ -23,8 +23,6 @@ jobs:
     name: Build zte_hx5-fm1pro firmware
     runs-on: ubuntu-24.04
     timeout-minutes: 355
-    env:
-      HX5_CACHE_DIR: ${{ runner.temp }}/hx5-cache
     steps:
       - name: Checkout builder repository
         uses: actions/checkout@v4
@@ -75,6 +73,8 @@ jobs:
             hx5-cache-
 
       - name: Build HX5-FM1Pro firmware
+        env:
+          HX5_CACHE_DIR: ${{ runner.temp }}/hx5-cache
         run: |
           # Cap ccache so the saved cache stays well under GitHub's 10 GiB limit.
           mkdir -p "$HX5_CACHE_DIR/ccache"
