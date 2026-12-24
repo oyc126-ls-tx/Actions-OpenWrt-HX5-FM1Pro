@@ -72,6 +72,21 @@ PY
 grep -q 'devm_gpiod_get_optional(dev, "xgpon-apd"' "$XPONSRC/zx279132-bosa.c" || { echo "PON APD GPIO driver patch was not applied." >&2; exit 1; }
 grep -q 'zx_bosa_set_apd_power(xpon->bosa, true)' "$XPONSRC/zx279132-xpon-main.c" || { echo "PON APD lazy power-up patch was not applied." >&2; exit 1; }
 
+# --- Fix WLAN / WPS / USB front-panel LED GPIOs -----------------------------
+# Upstream HX5 DTS miswires led_wlan (38 = WPS line), led_usb (0, unused) and
+# led_wps (27, unused). Verified against the OEM ZWRT DTB and by pulling the
+# candidate pins low on hardware: wlan=gpio0 47, usb=gpio0 65, wps=gpio0 38.
+if ! grep -q 'gpios = <&gpio0 47 GPIO_ACTIVE_LOW>;' "$DTS"; then
+  patch -p1 --forward < "$HERE/patches/0400-hx5-fm1pro-led-gpios.patch"
+fi
+python3 - "$DTS" <<'PY' || { echo "LED GPIO patch was not applied." >&2; exit 1; }
+import re, sys
+s = open(sys.argv[1]).read()
+for name, pin in (("led_wlan", 47), ("led_usb", 65), ("led_wps", 38)):
+    m = re.search(r"%s:\s*led-[a-z]+\s*\{[^}]*\}" % name, s)
+    sys.exit(1) if not (m and "gpios = <&gpio0 %d GPIO_ACTIVE_LOW>;" % pin in m.group(0)) else None
+PY
+
 # --- Extra feeds --------------------------------------------------------------
 # feeds.conf (if present) overrides feeds.conf.default entirely, so start from
 # a copy. Pin MaoFan to a reviewed commit instead of a moving branch.
