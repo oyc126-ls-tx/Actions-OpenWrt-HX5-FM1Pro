@@ -48,6 +48,22 @@ fi
 grep -q 'wifi-3v3-gpios = <&gpio0 54 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "Wi-Fi 3.3V GPIO patch was not applied." >&2; exit 1; }
 grep -q 'wifi-1v0-gpios = <&gpio0 48 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "Wi-Fi 1.0V GPIO patch was not applied." >&2; exit 1; }
 
+# --- Enable PON APD bias supply on HX5-FM1Pro (gpio0.3) ----------------------
+# Upstream HX5 DTS has no xgpon-apd-gpios (PON_POWER_ON = gpio0.3), so the
+# GN28L95 APD never gets bias: A2 0x6e RX_LOS stays 1, rx_pwr_raw is 0,
+# optical_signal stays false and the driver parks in wait-optical-signal
+# (red LOS LED forever, no TX, no registration). Patch the DTS and the
+# BOSA/xPON drivers; the driver raises gpio0.3 lazily after 3 s of LOS,
+# matching ZWRT's approach (an early gpio-hog hangs cold boot with fiber).
+XPONSRC=package/kernel/zx279132-xpon/src
+[ -f "$XPONSRC/zx279132-bosa.c" ] || { echo "zx279132-xpon source missing; refusing to build." >&2; exit 1; }
+if ! grep -q 'xgpon-apd-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;' "$DTS"; then
+  patch -p1 --forward < "$HERE/patches/0300-hx5-fm1pro-pon-apd-power.patch"
+fi
+grep -q 'xgpon-apd-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "PON APD GPIO DTS patch was not applied." >&2; exit 1; }
+grep -q 'devm_gpiod_get_optional(dev, "xgpon-apd"' "$XPONSRC/zx279132-bosa.c" || { echo "PON APD GPIO driver patch was not applied." >&2; exit 1; }
+grep -q 'zx_bosa_set_apd_power(xpon->bosa, true)' "$XPONSRC/zx279132-xpon-main.c" || { echo "PON APD lazy power-up patch was not applied." >&2; exit 1; }
+
 # --- Extra feeds --------------------------------------------------------------
 # feeds.conf (if present) overrides feeds.conf.default entirely, so start from
 # a copy. Pin MaoFan to a reviewed commit instead of a moving branch.
