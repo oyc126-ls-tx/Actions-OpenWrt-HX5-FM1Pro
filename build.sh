@@ -60,6 +60,13 @@ SMBMK=feeds/packages/net/samba4/Makefile
 sed -i -e 's/^PKG_VERSION:=.*/PKG_VERSION:=4.22.7/' \
        -e 's/^PKG_HASH:=.*/PKG_HASH:=12195811d4542f661536e9055b44d58c53020412beafaae205e227bf72f6a497/' "$SMBMK"
 grep -q '^PKG_VERSION:=4.22.7$' "$SMBMK" || { echo "Samba version pin failed." >&2; exit 1; }
+# RUN #4 failed here: bundled cmocka redefines uintptr_t as "unsigned int" on
+# musl/aarch64, conflicting with the toolchain's "unsigned long". Add a feed
+# patch (applied last by OpenWrt's patch-kernel.sh) that defers to <stdint.h>.
+SMBPATCHDIR=feeds/packages/net/samba4/patches
+[ -d "$SMBPATCHDIR" ] || { echo "samba4 feed patches directory missing." >&2; exit 1; }
+cp -- "$HERE/patches/0200-samba4-cmocka-uintptr.patch" "$SMBPATCHDIR/999-cmocka-uintptr_t.patch"
+grep -q 'UINTPTR_MAX' "$SMBPATCHDIR/999-cmocka-uintptr_t.patch" || { echo "cmocka fix not installed." >&2; exit 1; }
 
 # Preserve upstream packages and calibration support; merge only our extra options.
 cat > .config <<'EOF'

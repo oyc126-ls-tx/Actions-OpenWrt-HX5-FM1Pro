@@ -28,7 +28,8 @@
 - `files/etc/uci-defaults/99-hx5-cn-defaults`：**shell 脚本**（`/etc/init.d/boot` 会 source uci-defaults，不能用裸 UCI batch 文件），设置主机名/中国时区/NTP，不写密码、不改桥接或光猫参数。
 - `files/sbin/hyfy-wifi-defaults`：生成每台设备独立的 WPA2 密钥，启用两个 radio 并写入 SSID/加密，然后 `wifi reload`。可重复执行。
 - `files/etc/hotplug.d/ieee80211/20-hyfy-wifi`：在 `10-wifi-detect` 之后触发上面的脚本，保证 radio 被枚举后立刻套用无线默认配置。
-- `build.sh`：Linux 构建入口。仅对上游固定链接开启精确 SHA 校验；额外固定猫点饭 feed 提交、把 samba4 源固定到 4.22.7；构建结束后把输出改名为 `immortalwrt-Hyfy-*` 并重建 `sha256sums`。
+- `patches/0200-samba4-cmocka-uintptr.patch`：修复 Samba 4.22.7 捆绑 cmocka 在 musl/aarch64 上重复定义 `uintptr_t`（RUN #4 唯一失败点），由 `build.sh` 复制到 samba4 feed 的 `patches/999-cmocka-uintptr_t.patch`。
+- `build.sh`：Linux 构建入口。仅对上游固定链接开启精确 SHA 校验；额外固定猫点饭 feed 提交、把 samba4 源固定到 4.22.7、安装 cmocka 补丁；构建结束后把输出改名为 `immortalwrt-Hyfy-*` 并重建 `sha256sums`。
 
 ## 无线问题的根因与修复（本轮重点）
 
@@ -105,6 +106,8 @@ bash hx5-fm1pro/build.sh "$HOME/hx5-fm1pro-build"
 ## GitHub Actions 云端构建（无本地 Linux 环境时）
 
 本目录已包含 `.github/workflows/build-hx5-fm1pro.yml`，可在 GitHub 托管 runner（`ubuntu-24.04`，4 核、16 GiB 内存，流程内释放磁盘并增加 8 GiB swap）上编译。**这条 workflow 已实际跑通**：RUN #1 修了托管 runner 已有 `/swapfile` 冲突（改用 `/mnt/hx5-swapfile`），RUN #2 修了上游迁移到 `tools/rust` 后 `rust/host` 消失导致的 `cargo: No such file or directory`，RUN #3 全绿出包。本轮新增包后构建时间会明显变长（PassWall 的 Go 组件 + Samba waf 编译），仍受 355 分钟上限约束。
+
+RUN #4（commit `7db1a44`，Wi-Fi 修复 + PassWall + 猫点饭 + Samba 4.22.7）耗时约 2 小时 45 分后**仅 Samba 编译失败**：`third_party/cmocka/cmocka.h:127:28: error: conflicting types for 'uintptr_t'; have 'unsigned int'`。原因是 Samba 4.22.7 捆绑的 cmocka 在 musl/aarch64 上误判为 ILP32，自定义 `typedef unsigned int uintptr_t` 与工具链 `bits/alltypes.h` 的 `unsigned long` 冲突；PassWall（`luci-app-passwall`、`luci-i18n-passwall-zh-cn`）、猫点饭（`luci-app-maofan`、`luci-theme-maofan`）、DTS 供电补丁与其余包均已编译通过。修复见 `patches/0200-samba4-cmocka-uintptr.patch`（改为包含 `<stdint.h>` 并在 `UINTPTR_MAX` 已定义时跳过自定义 typedef），`build.sh` 在 feed 安装后把它复制为 `feeds/packages/net/samba4/patches/999-cmocka-uintptr_t.patch` 以便由 OpenWrt 的补丁流程最后应用；已对 4.22.7 源码用 `patch -F0 --dry-run` 零模糊验证。
 
 注意：账号下现有的 `Actions-OpenWrt-RTL9617C` 仓库及其 workflow 面向 Realtek RTL9617C/Taurus，与 ZTE ZX279132 的 HX5-FM1Pro 平台不同，不能直接套用，也不要把本 workflow 塞进那个仓库。`ponwrt` 只是 `pbs05/ponwrt` 的 fork，同样不是本机专用构建。
 

@@ -1,0 +1,31 @@
+From: immortalwrt-Hyfy builder
+Subject: [PATCH] samba4: do not redefine uintptr_t from bundled cmocka on musl
+
+Samba 4.22.7 bundles cmocka, whose cmocka.h defines its own uintptr_t
+when neither _UINTPTR_T nor _UINTPTR_T_DEFINED is defined. On musl those
+guard macros do not exist, and __WORDSIZE/_LP64 detection picks the ILP32
+variant (unsigned int), which conflicts with the toolchain's
+<bits/alltypes.h> typedef unsigned _Addr uintptr_t (unsigned long on
+aarch64):
+
+  third_party/cmocka/cmocka.h:127:28: error: conflicting types for
+  'uintptr_t'; have 'unsigned int'
+
+Include <stdint.h> and skip the local typedef when the C library already
+provides uintptr_t (UINTPTR_MAX). This is a build-only fix; it does not
+change Samba behaviour.
+
+--- a/third_party/cmocka/cmocka.h
++++ b/third_party/cmocka/cmocka.h
+@@ -110,8 +110,10 @@
+ #define cast_to_largest_integral_type(value) \
+     ((LargestIntegralType)(value))
+ 
++#include <stdint.h>
++
+ /* Smallest integral type capable of holding a pointer. */
+-#if !defined(_UINTPTR_T) && !defined(_UINTPTR_T_DEFINED)
++#if !defined(_UINTPTR_T) && !defined(_UINTPTR_T_DEFINED) && !defined(UINTPTR_MAX)
+ # if defined(_WIN32)
+     /* WIN32 is an ILP32 platform */
+     typedef unsigned int uintptr_t;
