@@ -20,6 +20,7 @@
   - `immortalwrt-Hyfy-zx279132-generic-zte_hx5-fm1pro-squashfs-factory-ubi.bin`（17,039,360 字节，SHA256 `b4fec266ef53ebd1143ace6c7e9c920ce710fbf1158a3b42cd9d53678cb6324f`）
   - `immortalwrt-Hyfy-zx279132-generic-zte_hx5-fm1pro-initramfs-uImage.itb`（18,323,764 字节，SHA256 `76ee5dacc2d9ba11e5f4c3440a14de1370900713f0c3c183ff8c7afdcbc13c55`）
 - RUN #3 固件已由用户刷入并从 `http://192.168.1.1/cgi-bin/luci/` 确认 LuCI 页面时间与新固件一致，但**用户反馈 LuCI 里看不到「无线」菜单**，由此定位到 DTS 供电 GPIO 根因（见下节）。RUN #7 即针对该问题的修复版，**尚未刷入实机验证**。
+- **第 3 轮（RUN #8，commit `e34b0a7`，2026-12-24 04:28 UTC 起）**：按用户要求把 PassWall（Xray+SingBox+中文包）与 Samba 4.22.7（版本固定+cmocka 补丁注入，正向断言已恢复）重新加回，其余内容与 RUN #7 一致；将复用 RUN #7 保存的 `dl`+`ccache` 缓存，产物下载到 `hx5-fm1pro-firmware-v3/`。**RUN #4 之后 Samba 越过 cmocka 的后续编译尚未验证过**，若再报错需继续修。
 - **未执行**：助手未登录设备、未刷写、未重启、未改实机配置；联网与 PON 注册未由助手验证。云端编译成功只证明固件产物有效，不等于已在这台设备上验证功能完整。
 - 实机检查：仅以只读方式访问 `192.168.1.1` 的 BootWeb 页面和 `/api/info`，没有上传、重建 UBI、改配置或重启。页面为 **BootWeb v2.0**，报告型号 `HX5-FM1Pro (256MB)`，`ubi_ready=true`、`fw_ok=true`、`kernel_bytes=6986576`。核对 BootWeb 源码后确认：`/api/info` 的 `parts` 是用于备份/还原的原厂分区表（`get_mtd_table()`），而 `ubi_ready`/`fw_ok`/`kernel_bytes` 来自对 UBI 分区（kernel2 起）的扫描和 FIT 头校验；因此设备当前已建好 UBI，并存在一个 6,986,576 字节的 FIT 内核，与本地 `IMMORTALWRT\immortalwrt-zx279132-generic-zte_hx5-fm1pro-squashfs-sysupgrade.bin` 的内核大小一致（ImmortalWrt SNAPSHOT r44159-b67b1dada5，Linux 6.18.66）。未写引导，未安装、升级或卸载 BootWeb。
 
