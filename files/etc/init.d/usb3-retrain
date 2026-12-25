@@ -1,0 +1,9 @@
+#!/bin/sh /etc/rc.common
+# HX5-FM1Pro: retrain xHCI SuperSpeed link on cold boot when a USB3 disk
+# is already plugged in and enumerates only on the USB2 companion bus.
+START=99
+USE_PROCD=0
+
+start() {
+	( sleep 10; /usr/bin/usb3-retrain ) &
+}

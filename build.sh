@@ -146,10 +146,18 @@ fi
 # Files pushed through the GitHub contents API lose their executable bit.
 for s in files/etc/uci-defaults/99-hx5-cn-defaults \
          files/etc/hotplug.d/ieee80211/20-hyfy-wifi \
-         files/sbin/hyfy-wifi-defaults; do
+         files/etc/init.d/usb3-retrain \
+         files/sbin/hyfy-wifi-defaults \
+         files/usr/bin/usb3-retrain; do
   [ -f "$s" ] || { echo "Overlay script missing: $s" >&2; exit 1; }
   chmod 0755 "$s"
 done
+[ "$(find files/usr/share/zmesh-pkgs -maxdepth 1 -name '*.apk' | wc -l)" -eq 14 ] || {
+  echo "ZMesh offline bundle incomplete (expected 14 apks)." >&2; exit 1;
+}
+grep -q 'hx5_usb_swap' files/usr/share/maofan/snapshot.uc || {
+  echo "MaoFan USB card order fix missing." >&2; exit 1;
+}
 # Keep the validated settings available for resuming make after a download failure.
 if ! make download -j"$(nproc)" V=s </dev/null; then
   echo "Parallel download failed; retrying single-threaded..." >&2
@@ -159,6 +167,17 @@ if ! make -j"$(nproc)" V=s; then
   echo "Parallel build failed; retrying single-threaded to show the real error..." >&2
   make -j1 V=s
 fi
+# Confirm the MaoFan USB card order fix actually landed in the assembled rootfs
+# (files/ must override the file shipped by maofan-data).
+for root_snap in "$SRC"/build_dir/target-*/root-*/usr/share/maofan/snapshot.uc; do
+  [ -f "$root_snap" ] || continue
+  grep -q 'hx5_usb_swap' "$root_snap" || {
+    echo "Assembled rootfs has unpatched maofan snapshot.uc: $root_snap" >&2; exit 1;
+  }
+  found_root_snap=1
+done
+[ "${found_root_snap:-0}" = "1" ] || { echo "Assembled rootfs snapshot.uc not found." >&2; exit 1; }
+
 ART="$SRC/bin/targets/zx279132/generic"
 # OpenWrt lowercases VERSION_DIST in filenames; expose the requested "immortalwrt-Hyfy" casing.
 if [ -d "$ART" ]; then

@@ -1,0 +1,41 @@
+#!/bin/sh
+# HX5-FM1Pro: on cold boot, xHCI may enumerate a plugged-in USB3 disk only
+# on the USB2 companion bus (480 Mbps). Rebinding the controller forces a
+# fresh SuperSpeed link training without physically unplugging the disk.
+MARK=/tmp/usb3-retrain.done
+[ -f "$MARK" ] && exit 0
+touch "$MARK"
+
+for ctrl in 15008000.usb 15010000.usb; do
+	[ -e "/sys/bus/platform/drivers/xhci-hcd/$ctrl" ] || continue
+
+	u2=""
+	u3=""
+	for hub in /sys/bus/usb/devices/usb[0-9]*; do
+		[ -e "$hub" ] || continue
+		readlink "$hub" | grep -q "/$ctrl/" || continue
+		sp=$(cat "$hub/speed" 2>/dev/null)
+		bn=${hub##*/}
+		if [ "$sp" = "480" ]; then
+			u2=${bn#usb}
+		elif [ -n "$sp" ] && [ "$sp" -ge 5000 ] 2>/dev/null; then
+			u3=${bn#usb}
+		fi
+	done
+	[ -n "$u2" ] && [ -n "$u3" ] || continue
+
+	p="$u2-1"
+	[ -f "/sys/bus/usb/devices/$p/speed" ] || continue
+	[ -e "/sys/bus/usb/devices/$u3-1" ] && continue
+	spd=$(cat "/sys/bus/usb/devices/$p/speed" 2>/dev/null)
+	[ "$spd" = "480" ] || continue
+	prod=$(cat "/sys/bus/usb/devices/$p/product" 2>/dev/null)
+	[ -n "$prod" ] || continue
+
+	sync
+	echo "$ctrl" > /sys/bus/platform/drivers/xhci-hcd/unbind
+	sleep 2
+	echo "$ctrl" > /sys/bus/platform/drivers/xhci-hcd/bind
+	logger -t usb3-retrain "retrained $ctrl for $prod (was 480 Mbps)"
+	sleep 5
+done

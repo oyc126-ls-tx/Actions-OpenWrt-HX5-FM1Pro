@@ -60,4 +60,30 @@ fi
 # Otherwise /etc/hotplug.d/ieee80211/20-hyfy-wifi picks it up on the add event.
 /sbin/hyfy-wifi-defaults || true
 
+# --- ZMesh (Mesh 组网中文版) -----------------------------------------------
+# Offline apk bundles are shipped in /usr/share/zmesh-pkgs/ (14 ZMesh packages
+# + ip-bridge, 568 KiB). Install on first boot without requiring internet or
+# per-device manual setup. Packages are unsigned ADBd snapshot builds, hence
+# --allow-untrusted; the local files stay in squashfs for future reinstall.
+if command -v apk >/dev/null 2>&1 && [ -d /usr/share/zmesh-pkgs ]; then
+	if ! apk info -e zmeshd >/dev/null 2>&1; then
+		apk add --allow-untrusted --no-cache /usr/share/zmesh-pkgs/*.apk >/dev/null 2>&1 || true
+	fi
+	/etc/init.d/rpcd reload >/dev/null 2>&1 || true
+	/etc/init.d/zmeshd enable >/dev/null 2>&1 || true
+	/etc/init.d/zmeshd restart >/dev/null 2>&1 || true
+	# The controlled-node agent must not run alongside the local controller.
+	if [ "$(uci -q get zmesh.global.enabled)" = "1" ] && \
+	   [ "$(uci -q get zmesh.global.role)" != "agent" ]; then
+		/etc/init.d/zmesh-agent stop >/dev/null 2>&1 || true
+		/etc/init.d/zmesh-agent disable >/dev/null 2>&1 || true
+	fi
+fi
+
+# --- USB3 cold-boot SuperSpeed retrain -------------------------------------
+# On cold boot with a USB3 disk already attached, xHCI can enumerate it only
+# on the USB2 companion bus (480 Mbps). The late-boot script rebinds the xHCI
+# controller once to force SuperSpeed link training, no unplugging needed.
+/etc/init.d/usb3-retrain enable >/dev/null 2>&1 || true
+
 exit 0
