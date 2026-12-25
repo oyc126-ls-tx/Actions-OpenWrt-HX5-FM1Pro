@@ -135,6 +135,34 @@ SMBPATCHDIR=feeds/packages/net/samba4/patches
 cp -- "$HERE/patches/0200-samba4-cmocka-uintptr.patch" "$SMBPATCHDIR/999-cmocka-uintptr_t.patch"
 grep -q 'UINTPTR_MAX' "$SMBPATCHDIR/999-cmocka-uintptr_t.patch" || { echo "cmocka fix not installed." >&2; exit 1; }
 
+# --- ZMesh / XxEasyMesh native source packages -------------------------------
+# Build xxxpush/xxmesh (zmeshd + luci-app-zmesh with xxeasymesh H3C/Realtek module
+# and zh-cn l10n) and xxxpush/xxmesh-agent from pinned commits into package/ so
+# they are compiled natively and signed with this build's own key, replacing the
+# former 14 unsigned prebuilt ZWRT snapshot APKs in files/usr/share/zmesh-pkgs.
+XZM_REPO=https://github.com/xxxpush/xxmesh.git
+XZM_SHA=28465e640a1cb16a3d420ba36717b3588cd6be2e
+XZMA_REPO=https://github.com/xxxpush/xxmesh-agent.git
+XZMA_SHA=c28b8aa9c929a401bcf601a1bfad7a1b29044ba6
+fetch_pinned() { # <repo> <sha> <dir>
+  rm -rf -- "$3"
+  mkdir -p -- "$3"
+  git -C "$3" init -q
+  git -C "$3" remote add origin "$1"
+  git -C "$3" fetch -q --depth 1 origin "$2"
+  git -C "$3" checkout -q --detach --force FETCH_HEAD
+}
+fetch_pinned "$XZM_REPO" "$XZM_SHA" "$OUT/zxmesh-src"
+fetch_pinned "$XZMA_REPO" "$XZMA_SHA" "$OUT/zxmesh-agent-src"
+rm -rf -- package/zmesh-hx5
+mkdir -p -- package/zmesh-hx5
+cp -a -- "$OUT/zxmesh-src/zmesh" package/zmesh-hx5/zmesh
+cp -a -- "$OUT/zxmesh-src/luci-app-zmesh" package/zmesh-hx5/luci-app-zmesh
+cp -a -- "$OUT/zxmesh-agent-src/zmesh-agent" package/zmesh-hx5/zmesh-agent
+for m in zmesh luci-app-zmesh zmesh-agent; do
+  [ -f "package/zmesh-hx5/$m/Makefile" ] || { echo "ZMesh package Makefile missing: $m" >&2; exit 1; }
+done
+
 # Preserve upstream packages and calibration support; merge only our extra options.
 cat > .config <<'EOF'
 CONFIG_TARGET_zx279132=y
@@ -156,6 +184,11 @@ grep -q '^CONFIG_PACKAGE_samba4-server=y$' .config || { echo "samba4-server miss
 grep -q '^CONFIG_PACKAGE_luci-theme-maofan=y$' .config || { echo "MaoFan theme missing; check the maofan feed." >&2; exit 1; }
 grep -q '^CONFIG_PACKAGE_wpad-basic-mbedtls=y$' .config || { echo "WPA supplicant missing; Wi-Fi cannot be enabled." >&2; exit 1; }
 grep -q '^CONFIG_PACKAGE_kmod-dummy=y$' .config || { echo "kmod-dummy missing; check the linux kernel modules feed." >&2; exit 1; }
+grep -q '^CONFIG_PACKAGE_zmeshd=y$' .config || { echo "zmeshd missing from package selection." >&2; exit 1; }
+grep -q '^CONFIG_PACKAGE_luci-app-zmesh=y$' .config || { echo "luci-app-zmesh missing from package selection." >&2; exit 1; }
+grep -q '^CONFIG_PACKAGE_luci-i18n-zmesh-zh-cn=y$' .config || { echo "luci-i18n-zmesh-zh-cn missing from package selection." >&2; exit 1; }
+grep -q '^CONFIG_PACKAGE_zmesh-agent=y$' .config || { echo "zmesh-agent missing from package selection." >&2; exit 1; }
+grep -q '^CONFIG_ZMESH_BUILD_FULL=y$' .config || { echo "CONFIG_ZMESH_BUILD_FULL not enabled." >&2; exit 1; }
 if [ "$(stat -c %d -- "$HERE")" -eq "$(stat -c %d -- "$OUT")" ] && [ ! -e files ] && [ ! -L files ]; then
   cp -a -- "$HERE/files" files
 else
@@ -173,9 +206,6 @@ for s in files/etc/uci-defaults/99-hx5-cn-defaults \
   [ -f "$s" ] || { echo "Overlay script missing: $s" >&2; exit 1; }
   chmod 0755 "$s"
 done
-[ "$(find files/usr/share/zmesh-pkgs -maxdepth 1 -name '*.apk' | wc -l)" -eq 14 ] || {
-  echo "ZMesh offline bundle incomplete (expected 14 apks)." >&2; exit 1;
-}
 grep -q 'hx5_usb_swap' files/usr/share/maofan/snapshot.uc || {
   echo "MaoFan USB card order fix missing." >&2; exit 1;
 }

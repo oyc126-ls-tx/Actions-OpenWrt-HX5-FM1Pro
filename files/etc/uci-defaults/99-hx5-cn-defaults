@@ -60,25 +60,28 @@ fi
 # Otherwise /etc/hotplug.d/ieee80211/20-hyfy-wifi picks it up on the add event.
 /sbin/hyfy-wifi-defaults || true
 
-# --- ZMesh (Mesh 组网中文版) -----------------------------------------------
-# Offline apk bundles are shipped in /usr/share/zmesh-pkgs/ (14 ZMesh packages
-# + ip-bridge, 568 KiB). Install on first boot without requiring internet or
-# per-device manual setup. Packages are unsigned ADBd snapshot builds, hence
-# --allow-untrusted; the local files stay in squashfs for future reinstall.
-# --force-non-repository: apk-tools 3 refuses to add local files otherwise
-# ("would be lost on next reboot"); --no-scripts keeps post-install scripts
-# from starting daemons twice (we enable/restart below).
-if command -v apk >/dev/null 2>&1 && [ -d /usr/share/zmesh-pkgs ]; then
-	if ! apk info -e zmeshd >/dev/null 2>&1; then
-		apk add --allow-untrusted --force-non-repository --no-cache --no-scripts \
-			/usr/share/zmesh-pkgs/*.apk >/dev/null 2>&1 || true
-	fi
-	/etc/init.d/rpcd reload >/dev/null 2>&1 || true
-	/etc/init.d/zmeshd enable >/dev/null 2>&1 || true
-	/etc/init.d/zmeshd restart >/dev/null 2>&1 || true
-	# The controlled-node agent must not run alongside the local controller.
-	if [ "$(uci -q get zmesh.global.enabled)" = "1" ] && \
-	   [ "$(uci -q get zmesh.global.role)" != "agent" ]; then
+# --- ZMesh / XxEasyMesh (Mesh 组网中文版, natively compiled into image) ------
+# Packages (zmeshd, luci-app-zmesh + zh-cn, zmesh-agent) are already in squashfs
+# and signed by the firmware build key; no first-boot apk install is needed.
+# Default role is controller on this main gateway. To make another unit a mesh
+# agent, run:
+#   uci set zmesh.global.role='agent'; uci set zmesh.global.enabled='1'
+#   uci commit zmesh; /etc/init.d/zmeshd stop; /etc/init.d/zmesh-agent start
+if [ -x /etc/init.d/zmeshd ]; then
+	if [ "$(uci -q get zmesh.global.role)" = "agent" ]; then
+		uci -q set zmesh.global.enabled='1'
+		uci -q commit zmesh
+		/etc/init.d/zmeshd stop >/dev/null 2>&1 || true
+		/etc/init.d/zmeshd disable >/dev/null 2>&1 || true
+		/etc/init.d/zmesh-agent enable >/dev/null 2>&1 || true
+		/etc/init.d/zmesh-agent restart >/dev/null 2>&1 || true
+	else
+		uci -q set zmesh.global.enabled='1'
+		uci -q set zmesh.global.role='controller'
+		uci -q commit zmesh
+		/etc/init.d/rpcd reload >/dev/null 2>&1 || true
+		/etc/init.d/zmeshd enable >/dev/null 2>&1 || true
+		/etc/init.d/zmeshd restart >/dev/null 2>&1 || true
 		/etc/init.d/zmesh-agent stop >/dev/null 2>&1 || true
 		/etc/init.d/zmesh-agent disable >/dev/null 2>&1 || true
 	fi
