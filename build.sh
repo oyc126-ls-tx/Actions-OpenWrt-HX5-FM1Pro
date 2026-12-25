@@ -147,6 +147,7 @@ fi
 for s in files/etc/uci-defaults/99-hx5-cn-defaults \
          files/etc/hotplug.d/ieee80211/20-hyfy-wifi \
          files/etc/init.d/usb3-retrain \
+         files/etc/hotplug.d/usb/50-usbled-retrigger \
          files/sbin/hyfy-wifi-defaults \
          files/usr/bin/usb3-retrain; do
   [ -f "$s" ] || { echo "Overlay script missing: $s" >&2; exit 1; }

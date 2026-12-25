@@ -1,0 +1,9 @@
+#!/bin/sh
+# Workaround: ledtrig_usbport may keep stale port state after a SuperSpeed
+# device enumerates, leaving the USB LED dark. Re-apply the LED config so the
+# USB LED reflects the actual port state.
+case "$ACTION" in
+	add|bind)
+		[ -x /etc/init.d/led ] && /etc/init.d/led restart >/dev/null 2>&1
+		;;
+esac
