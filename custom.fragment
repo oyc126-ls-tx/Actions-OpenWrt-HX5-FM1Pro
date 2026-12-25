@@ -72,6 +72,11 @@ CONFIG_PACKAGE_wpad-basic-mbedtls=y
 CONFIG_PACKAGE_htop=y
 CONFIG_PACKAGE_tcpdump=y
 CONFIG_PACKAGE_nano=y
+# --- kmod-dummy: keep a permanent dummy0 interface (useful for tests/veth) ---
+# Upstream netdevices.mk provides KernelPackage/dummy; selecting it pulls
+# CONFIG_DUMMY=m into the kernel. 99-hx5-cn-defaults creates dummy0 on first
+# boot and the module is autoloaded (AutoLoad,34,dummy) at every boot.
+CONFIG_PACKAGE_kmod-dummy=y
 # Do not bundle extra kernel modules or extra language packs.
 # CONFIG_PACKAGE_kmod-wireguard is not set
 # CONFIG_PACKAGE_luci-app-openclash is not set

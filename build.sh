@@ -136,6 +136,7 @@ grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config || { echo "PassWall missi
 grep -q '^CONFIG_PACKAGE_samba4-server=y$' .config || { echo "samba4-server missing; check the packages feed." >&2; exit 1; }
 grep -q '^CONFIG_PACKAGE_luci-theme-maofan=y$' .config || { echo "MaoFan theme missing; check the maofan feed." >&2; exit 1; }
 grep -q '^CONFIG_PACKAGE_wpad-basic-mbedtls=y$' .config || { echo "WPA supplicant missing; Wi-Fi cannot be enabled." >&2; exit 1; }
+grep -q '^CONFIG_PACKAGE_kmod-dummy=y$' .config || { echo "kmod-dummy missing; check the linux kernel modules feed." >&2; exit 1; }
 if [ "$(stat -c %d -- "$HERE")" -eq "$(stat -c %d -- "$OUT")" ] && [ ! -e files ] && [ ! -L files ]; then
   cp -a -- "$HERE/files" files
 else

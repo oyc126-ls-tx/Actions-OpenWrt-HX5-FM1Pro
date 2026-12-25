@@ -90,4 +90,20 @@ fi
 # controller once to force SuperSpeed link training, no unplugging needed.
 /etc/init.d/usb3-retrain enable >/dev/null 2>&1 || true
 
+# --- kmod-dummy: persistent dummy0 interface -------------------------------
+# Selecting kmod-dummy in custom.fragment builds drivers/net/dummy.ko and its
+# module autoloads at boot (AutoLoad,34,dummy). Define dummy0 in netifd so it
+# is created at every boot and shows up in LuCI / ip link. Skip if the user
+# already defined a 'dummy0' interface section.
+if ! uci -q get network.dummy0 >/dev/null 2>&1; then
+	uci -q batch <<'EOS'
+set network.dummy0='interface'
+set network.dummy0.proto='device'
+set network.dummy0.ifname='dummy0'
+set network.dummy0.device='dummy0'
+set network.dummy0.mode='dummy'
+commit network
+EOS
+fi
+
 exit 0
