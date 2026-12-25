@@ -72,6 +72,15 @@ PY
 grep -q 'devm_gpiod_get_optional(dev, "xgpon-apd"' "$XPONSRC/zx279132-bosa.c" || { echo "PON APD GPIO driver patch was not applied." >&2; exit 1; }
 grep -q 'zx_bosa_set_apd_power(xpon->bosa, true)' "$XPONSRC/zx279132-xpon-main.c" || { echo "PON APD lazy power-up patch was not applied." >&2; exit 1; }
 
+# --- Fix PON registration/WAN LEDs staying dark after trigger re-bind --------
+# zx279132-xpon-leds.c cached state and only emitted on change, while using
+# led_trigger_register_simple() (no ->activate). Re-binding the LED (LuCI LED
+# save, /etc/init.d/led restart) left brightness at 0 even when ONU was in O5.
+if ! grep -q 'zx_xpon_led_activate' "$XPONSRC/zx279132-xpon-leds.c"; then
+  patch -p1 --forward < "$HERE/patches/0500-hx5-fm1pro-pon-led-activate.patch"
+fi
+grep -q 'static int zx_xpon_led_activate(struct led_classdev \*led)' "$XPONSRC/zx279132-xpon-leds.c" || { echo "PON LED trigger activate patch was not applied." >&2; exit 1; }
+
 # --- Fix WLAN / WPS / USB front-panel LED GPIOs -----------------------------
 # Upstream HX5 DTS miswires led_wlan (38 = WPS line), led_usb (0, unused) and
 # led_wps (27, unused). Verified against the OEM ZWRT DTB and by pulling the

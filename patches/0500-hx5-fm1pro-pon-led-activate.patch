@@ -1,0 +1,114 @@
+--- a/package/kernel/zx279132-xpon/src/zx279132-xpon-leds.c
++++ b/package/kernel/zx279132-xpon/src/zx279132-xpon-leds.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ 
+ #include <linux/device.h>
++#include <linux/errno.h>
+ #include <linux/leds.h>
+ #include <linux/mutex.h>
+ #include <linux/netdevice.h>
+@@ -19,8 +20,16 @@
+ 	ZX_XPON_LED_ON,
+ };
+ 
++struct zx_xpon_led_trg {
++	struct led_trigger trg;
++	const enum zx_xpon_led_state *state_ptr;
++};
++
+ struct zx_xpon_leds {
+ 	struct device *dev;
++	struct zx_xpon_led_trg registration_trg;
++	struct zx_xpon_led_trg los_trg;
++	struct zx_xpon_led_trg online_trg;
+ 	struct led_trigger *registration;
+ 	struct led_trigger *los;
+ 	struct led_trigger *online;
+@@ -59,6 +68,52 @@
+ 	}
+ }
+ 
++/*
++ * Replay the current cached state whenever an LED binds to one of our triggers.
++ * led_trigger_register_simple() has no ->activate(), so a re-bound LED stayed
++ * dark until the next PON state transition (cached state did not change).
++ */
++static int zx_xpon_led_activate(struct led_classdev *led)
++{
++	struct led_trigger *trig = led ? led->trigger : NULL;
++	struct zx_xpon_led_trg *lt;
++
++	if (!trig)
++		return -EINVAL;
++	lt = container_of(trig, struct zx_xpon_led_trg, trg);
++
++	switch (READ_ONCE(*lt->state_ptr)) {
++	case ZX_XPON_LED_ON:
++		led_trigger_blink(trig, 1, 0);
++		break;
++	case ZX_XPON_LED_FAST_BLINK:
++		led_trigger_blink(trig, ZX_XPON_LED_FAST_BLINK_MS,
++				  ZX_XPON_LED_FAST_BLINK_MS);
++		break;
++	case ZX_XPON_LED_SLOW_BLINK:
++		led_trigger_blink(trig, ZX_XPON_LED_SLOW_BLINK_MS,
++				  ZX_XPON_LED_SLOW_BLINK_MS);
++		break;
++	case ZX_XPON_LED_OFF:
++	default:
++		led_trigger_event(trig, LED_OFF);
++		break;
++	}
++	return 0;
++}
++
++static struct led_trigger *zx_xpon_led_register(struct zx_xpon_led_trg *lt,
++						const char *name,
++						const enum zx_xpon_led_state *state_ptr)
++{
++	lt->trg.name = name;
++	lt->trg.activate = zx_xpon_led_activate;
++	lt->state_ptr = state_ptr;
++	if (led_trigger_register(&lt->trg))
++		return NULL;
++	return &lt->trg;
++}
++
+ struct zx_xpon_leds *zx_xpon_leds_create(struct device *dev,
+ 					 const char *pon_name)
+ {
+@@ -82,10 +137,13 @@
+ 	snprintf(leds->online_name, sizeof(leds->online_name), "%s-online",
+ 		 pon_name);
+ 
+-	led_trigger_register_simple(leds->registration_name,
+-				    &leds->registration);
+-	led_trigger_register_simple(leds->los_name, &leds->los);
+-	led_trigger_register_simple(leds->online_name, &leds->online);
++	leds->registration = zx_xpon_led_register(&leds->registration_trg,
++						 leds->registration_name,
++						 &leds->registration_state);
++	leds->los = zx_xpon_led_register(&leds->los_trg, leds->los_name,
++					 &leds->los_state);
++	leds->online = zx_xpon_led_register(&leds->online_trg, leds->online_name,
++					    &leds->online_state);
+ 
+ 	if (!leds->registration && !leds->los && !leds->online) {
+ 		mutex_destroy(&leds->lock);
+@@ -105,9 +163,12 @@
+ 	if (!leds)
+ 		return;
+ 
+-	led_trigger_unregister_simple(leds->online);
+-	led_trigger_unregister_simple(leds->los);
+-	led_trigger_unregister_simple(leds->registration);
++	if (leds->online)
++		led_trigger_unregister(leds->online);
++	if (leds->los)
++		led_trigger_unregister(leds->los);
++	if (leds->registration)
++		led_trigger_unregister(leds->registration);
+ 	mutex_destroy(&leds->lock);
+ 	kfree(leds);
+ }
