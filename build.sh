@@ -16,11 +16,21 @@ if [ -d "$OUT" ] && [ -n "$(find "$OUT" -mindepth 1 -maxdepth 1 -print -quit)" ]
 fi
 mkdir -p -- "$OUT"
 SRC="$OUT/immortalwrt-wen"
+# Fetch and checkout the exact pinned commit directly (not the moving default
+# branch tip). Upstream pushed a new HX5 DTS revision during run #20, which made
+# `git clone --depth 1` fail the PATCH_SHA guard. Pinned SHA remains 2cc2f5b so
+# our DTS GPIO/LED/APD patch stack stays on the reviewed base.
 if [ ! -d "$SRC" ]; then
-  git clone --depth 1 "$REPO" "$SRC"
+  mkdir -p -- "$SRC"
+  git -C "$SRC" init -q
+  git -C "$SRC" remote add origin "$REPO"
 fi
-if [ "$REPO" = "https://github.com/czghzh/immortalwrt-wen.git" ] && [ "$(git -C "$SRC" rev-parse HEAD)" != "$PATCH_SHA" ]; then
-  echo "Pinned revision changed. Review the revised device and build docs, then update PATCH_SHA." >&2; exit 1
+if [ "$REPO" = "https://github.com/czghzh/immortalwrt-wen.git" ]; then
+  if [ "$(git -C "$SRC" rev-parse HEAD 2>/dev/null || true)" != "$PATCH_SHA" ]; then
+    git -C "$SRC" fetch -q --depth 1 origin "$PATCH_SHA"
+    git -C "$SRC" checkout -q --detach --force FETCH_HEAD
+  fi
+  [ "$(git -C "$SRC" rev-parse HEAD)" = "$PATCH_SHA" ] || { echo "Pinned revision checkout failed." >&2; exit 1; }
 fi
 if [ -z "${PONWRT_REPO:-}" ] && ! grep -q '^define Device/zte_hx5-fm1pro$' "$SRC/target/linux/zx279132/image/generic.mk"; then
   echo "This source is missing the HX5-FM1Pro profile; stop." >&2; exit 1
