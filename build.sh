@@ -159,6 +159,41 @@ open(p, "w", encoding="utf-8", newline="\n").write(s)
 PY
 grep -q "del_if_set(psec, 'bss_transition')" "$SYNC_UC" || { echo "sync-local-wifi 802.11k/v patch missing." >&2; exit 1; }
 
+# --- Patch zmeshd init for cold-boot L2 bridge readiness ------------------------
+# At S85 boot zmeshd can start before br-lan is UP, leaving l2_active=false with
+# fallback AL-MAC 02:5a:4d:00:00:01 until manually restarted. Wait for the
+# configured bridge to come UP before procd_open_instance, and rebind on lan ifup.
+ZINIT=package/zmesh-hx5/zmesh/files/zmeshd.init
+[ -f "$ZINIT" ] || { echo "zmeshd.init missing." >&2; exit 1; }
+python3 - "$ZINIT" <<'PY' || { echo "zmeshd.init patch failed." >&2; exit 1; }
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old_start = "\tprocd_open_instance zmeshd\n"
+new_start = (
+    "\t# Wait up to 25s for LAN bridge to exist and be UP before L2 bind\n"
+    "\tfor _zmesh_wait_i in $(seq 1 25); do\n"
+    "\t\tip -o link show dev \"$bridge\" up >/dev/null 2>&1 && break\n"
+    "\t\tsleep 1\n"
+    "\tdone\n"
+    "\n\tprocd_open_instance zmeshd\n"
+)
+if old_start in s and "_zmesh_wait_i" not in s:
+    s = s.replace(old_start, new_start, 1)
+old_tr = "service_triggers() {\n\tprocd_add_reload_trigger \"zmesh\"\n}\n"
+new_tr = (
+    "service_triggers() {\n"
+    "\tprocd_add_reload_trigger \"zmesh\"\n"
+    "\tprocd_add_interface_trigger \"interface.*\" lan /etc/init.d/zmeshd restart\n"
+    "}\n"
+)
+if old_tr in s and "procd_add_interface_trigger" not in s:
+    s = s.replace(old_tr, new_tr, 1)
+open(p, "w", encoding="utf-8", newline="\n").write(s)
+PY
+grep -q "_zmesh_wait_i" "$ZINIT" || { echo "zmeshd.init bridge wait patch missing." >&2; exit 1; }
+grep -q "procd_add_interface_trigger" "$ZINIT" || { echo "zmeshd.init interface trigger missing." >&2; exit 1; }
+
 # Preserve upstream packages and calibration support; merge only our extra options.
 cat > .config <<'EOF'
 CONFIG_TARGET_zx279132=y

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Recover zmeshd L2 control plane if LAN bridge came up after zmeshd started.
+[ "${INTERFACE:-}" = "lan" ] || exit 0
+[ "${ACTION:-}" = "ifup" ] || exit 0
+[ "$(uci -q get zmesh.global.enabled 2>/dev/null || echo 1)" = "1" ] || exit 0
+[ "$(uci -q get zmesh.global.role 2>/dev/null || echo controller)" = "controller" ] || exit 0
+
+(
+	mkdir /var/run/zmesh-l2-recover.lock 2>/dev/null || exit 0
+	trap "rmdir /var/run/zmesh-l2-recover.lock 2>/dev/null" EXIT INT TERM
+	sleep 15
+	[ "$(/etc/init.d/zmeshd status 2>/dev/null)" = "running" ] || exit 0
+	out="$(zmesh-ctl dashboard 2>/dev/null)"
+	case "$out" in
+		*'"l2_active":true'*|*'"l2_active": true'*) exit 0 ;;
+	esac
+	logger -t zmeshd "zmeshd l2_active is not true on lan ifup; restarting once"
+	/etc/init.d/zmeshd restart
+) </dev/null >/dev/null 2>&1 &
+exit 0
