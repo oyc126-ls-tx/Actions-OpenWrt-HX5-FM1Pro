@@ -10,7 +10,7 @@ HERE="$(cd -- "$(dirname -- "$0")" && pwd)"
 OUT="$(realpath -m -- "$1")"
 case "$(stat -f -c %T -- "$OUT")" in ntfs*|vfat*|exfat*) echo "Use a native, case-sensitive Linux filesystem, not a Windows mount." >&2; exit 1;; esac
 REPO="${PONWRT_REPO:-https://github.com/czghzh/immortalwrt-wen.git}"
-PATCH_SHA=2cc2f5bcb62a09cc2553fb7e6179e06aabec0bbc
+PATCH_SHA=be7b78fa32415a12530229565da06506326e5eeb
 if [ -d "$OUT" ] && [ -n "$(find "$OUT" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
   echo "Refusing to reuse non-empty directory: $OUT" >&2; exit 1
 fi
@@ -18,8 +18,9 @@ mkdir -p -- "$OUT"
 SRC="$OUT/immortalwrt-wen"
 # Fetch and checkout the exact pinned commit directly (not the moving default
 # branch tip). Upstream pushed a new HX5 DTS revision during run #20, which made
-# `git clone --depth 1` fail the PATCH_SHA guard. Pinned SHA remains 2cc2f5b so
-# our DTS GPIO/LED/APD patch stack stays on the reviewed base.
+# `git clone --depth 1` fail the PATCH_SHA guard. Pinned SHA is now be7b78fa
+# (upstream OEM GPIO/LED/BOSA DTS + caldata/PCIe/SPI-NAND hardening), verified
+# with a cold boot with fiber on 192.168.1.1 reaching O5.
 if [ ! -d "$SRC" ]; then
   mkdir -p -- "$SRC"
   git -C "$SRC" init -q
@@ -46,41 +47,30 @@ if [ -n "${HX5_CACHE_DIR:-}" ] && [ -d "$HX5_CACHE_DIR" ]; then
   [ -e "$SRC/.ccache" ] || ln -s -- "$HX5_CACHE_DIR/ccache" "$SRC/.ccache"
 fi
 
-# --- Fix MT7916 PCIe power GPIOs ---------------------------------------------
-# Without wifi-3v3-gpios (gpio0 54) and with wifi-1v0 on gpio0 37, the upstream
-# DTS never powers the Wi-Fi chip: no /sys/class/ieee80211 radio, no wireless
-# page in LuCI. Verified against the working WIFI-FIXED firmware DTB.
+# --- Verify upstream OEM GPIO/LED/BOSA DTS (be7b78fa) ------------------------
+# Upstream be7b78fa restored the HX5-FM1Pro OEM GPIOs: Wi-Fi 3.3V/1.0V on
+# gpio0 54/48, LAN1/WPS/WLAN/POWER/USB LEDs on gpio0 37/38/47/50/65, BOSA
+# pon-power=gpio0 3, bob-en=gpio0 53, reset=gpio0 52, and Ethernet
+# phy-reset=gpio0 36. Cold boot with fiber verified on 192.168.1.1 reaching O5.
 DTS=target/linux/zx279132/dts/zx279132-hx5-fm1pro.dts
-[ -f "$DTS" ] || { echo "HX5-FM1Pro DTS missing; refusing to build." >&2; exit 1; }
-if grep -q 'wifi-1v0-gpios = <&gpio0 37 GPIO_ACTIVE_HIGH>;' "$DTS"; then
-  patch -p1 --forward < "$HERE/patches/0100-hx5-fm1pro-wifi-power.patch"
-fi
-grep -q 'wifi-3v3-gpios = <&gpio0 54 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "Wi-Fi 3.3V GPIO patch was not applied." >&2; exit 1; }
-grep -q 'wifi-1v0-gpios = <&gpio0 48 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "Wi-Fi 1.0V GPIO patch was not applied." >&2; exit 1; }
-
-# --- Enable PON APD bias supply on HX5-FM1Pro (gpio0.3) ----------------------
-# Upstream HX5 DTS has no xgpon-apd-gpios (PON_POWER_ON = gpio0.3), so the
-# GN28L95 APD never gets bias: A2 0x6e RX_LOS stays 1, rx_pwr_raw is 0,
-# optical_signal stays false and the driver parks in wait-optical-signal
-# (red LOS LED forever, no TX, no registration). Patch the DTS and the
-# BOSA/xPON drivers; the driver raises gpio0.3 lazily after 3 s of LOS,
-# matching ZWRT's approach (an early gpio-hog hangs cold boot with fiber).
 XPONSRC=package/kernel/zx279132-xpon/src
+[ -f "$DTS" ] || { echo "HX5-FM1Pro DTS missing; refusing to build." >&2; exit 1; }
 [ -f "$XPONSRC/zx279132-bosa.c" ] || { echo "zx279132-xpon source missing; refusing to build." >&2; exit 1; }
-if ! grep -q 'xgpon-apd-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;' "$DTS"; then
-  patch -p1 --forward < "$HERE/patches/0300-hx5-fm1pro-pon-apd-power.patch"
-fi
-grep -q 'xgpon-apd-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "PON APD GPIO DTS patch was not applied." >&2; exit 1; }
-# LAN1 (2.5G RTL8221B) LED is gpio0 37 on HX5-FM1Pro, same as G7615 CMCC;
-# the upstream HX5 DTS used gpio0 68 (LAN2's line) so LAN1 LED never lit.
-python3 - "$DTS" <<'PY' || { echo "LAN1 LED GPIO patch was not applied." >&2; exit 1; }
+grep -q 'wifi-3v3-gpios = <&gpio0 54 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "Wi-Fi 3.3V GPIO missing upstream." >&2; exit 1; }
+grep -q 'wifi-1v0-gpios = <&gpio0 48 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "Wi-Fi 1.0V GPIO missing upstream." >&2; exit 1; }
+grep -q 'pon-power-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "BOSA pon-power GPIO missing upstream." >&2; exit 1; }
+grep -q 'bob-en-gpios = <&gpio0 53 GPIO_ACTIVE_HIGH>;' "$DTS" || { echo "BOSA bob-en GPIO missing upstream." >&2; exit 1; }
+grep -q 'reset-gpios = <&gpio0 52 GPIO_ACTIVE_LOW>;' "$DTS" || { echo "BOSA reset GPIO missing upstream." >&2; exit 1; }
+grep -q 'phy-reset-gpios = <&gpio0 36 GPIO_ACTIVE_LOW>;' "$DTS" || { echo "Ethernet phy-reset GPIO missing upstream." >&2; exit 1; }
+python3 - "$DTS" <<'PY' || { echo "OEM LED GPIOs missing upstream." >&2; exit 1; }
 import re, sys
 s = open(sys.argv[1]).read()
-m = re.search(r"led_lan1:\s*led-lan1\s*\{[^}]*\}", s)
-sys.exit(0 if m and "gpios = <&gpio0 37 GPIO_ACTIVE_LOW>;" in m.group(0) else 1)
+for name, pin in (("led_lan1", 37), ("led_wps", 38), ("led_wlan", 47),
+                  ("led_power", 50), ("led_usb", 65)):
+    want = "gpios = <&gpio0 " + str(pin) + " GPIO_ACTIVE_LOW>;"
+    if not re.search(name + ":[^}]*" + re.escape(want), s):
+        sys.exit(1)
 PY
-grep -q 'devm_gpiod_get_optional(dev, "xgpon-apd"' "$XPONSRC/zx279132-bosa.c" || { echo "PON APD GPIO driver patch was not applied." >&2; exit 1; }
-grep -q 'zx_bosa_set_apd_power(xpon->bosa, true)' "$XPONSRC/zx279132-xpon-main.c" || { echo "PON APD lazy power-up patch was not applied." >&2; exit 1; }
 
 # --- Fix PON registration/WAN LEDs staying dark after trigger re-bind --------
 # zx279132-xpon-leds.c cached state and only emitted on change, while using
@@ -90,21 +80,6 @@ if ! grep -q 'zx_xpon_led_activate' "$XPONSRC/zx279132-xpon-leds.c"; then
   patch -p1 --forward < "$HERE/patches/0500-hx5-fm1pro-pon-led-activate.patch"
 fi
 grep -q 'static int zx_xpon_led_activate(struct led_classdev \*led)' "$XPONSRC/zx279132-xpon-leds.c" || { echo "PON LED trigger activate patch was not applied." >&2; exit 1; }
-
-# --- Fix WLAN / WPS / USB front-panel LED GPIOs -----------------------------
-# Upstream HX5 DTS miswires led_wlan (38 = WPS line), led_usb (0, unused) and
-# led_wps (27, unused). Verified against the OEM ZWRT DTB and by pulling the
-# candidate pins low on hardware: wlan=gpio0 47, usb=gpio0 65, wps=gpio0 38.
-if ! grep -q 'gpios = <&gpio0 47 GPIO_ACTIVE_LOW>;' "$DTS"; then
-  patch -p1 --forward < "$HERE/patches/0400-hx5-fm1pro-led-gpios.patch"
-fi
-python3 - "$DTS" <<'PY' || { echo "LED GPIO patch was not applied." >&2; exit 1; }
-import re, sys
-s = open(sys.argv[1]).read()
-for name, pin in (("led_wlan", 47), ("led_usb", 65), ("led_wps", 38)):
-    m = re.search(r"%s:\s*led-[a-z]+\s*\{[^}]*\}" % name, s)
-    sys.exit(1) if not (m and "gpios = <&gpio0 %d GPIO_ACTIVE_LOW>;" % pin in m.group(0)) else None
-PY
 
 # --- Extra feeds --------------------------------------------------------------
 # feeds.conf (if present) overrides feeds.conf.default entirely, so start from
