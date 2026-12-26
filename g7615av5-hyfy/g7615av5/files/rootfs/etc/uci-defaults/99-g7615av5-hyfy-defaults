@@ -1,0 +1,36 @@
+#!/bin/sh
+# First-boot defaults for immortalwrt-Hyfy on ZTE ZXHN G7615AV5.
+# This is a shell script (not a raw UCI batch file): /etc/init.d/boot sources
+# uci-defaults scripts and removes this file when it returns 0.
+uci -q batch <<'EOF'
+set system.@system[0].hostname='G7615AV5'
+set system.@system[0].timezone='CST-8'
+set system.@system[0].zonename='Asia/Shanghai'
+set system.@system[0].ttylogin='0'
+set system.@system[0].zram_comp_algo='lzo-rle'
+set system.ntp=timeserver
+set system.ntp.enabled='1'
+set system.ntp.enable_server='0'
+del_list system.ntp.server
+add_list system.ntp.server='ntp.aliyun.com'
+add_list system.ntp.server='ntp.tencent.com'
+add_list system.ntp.server='ntp.ntsc.ac.cn'
+add_list system.ntp.server='cn.ntp.org.cn'
+commit system
+EOF
+
+# Apply the Hyfy Wi-Fi / ZMesh first-boot defaults. The helper is idempotent
+# and also invoked by the ieee80211 hotplug if the radio enumerates later.
+/sbin/hyfy-wifi-defaults || true
+
+# Make sure the ZMesh controller starts on the next boot. If the helper above
+# already configured zmesh.global, only the service enablement is needed here.
+if [ -x /etc/init.d/zmeshd ]; then
+	/etc/init.d/zmeshd enable >/dev/null 2>&1 || true
+fi
+if [ -x /etc/init.d/zmesh-agent ]; then
+	# Controller image: keep the agent stopped unless the user switches role.
+	/etc/init.d/zmesh-agent disable >/dev/null 2>&1 || true
+fi
+
+exit 0

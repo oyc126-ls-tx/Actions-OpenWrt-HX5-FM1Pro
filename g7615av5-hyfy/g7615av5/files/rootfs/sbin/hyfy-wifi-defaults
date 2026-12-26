@@ -1,0 +1,85 @@
+#!/bin/sh
+# First-boot Wi-Fi / ZMesh defaults for immortalwrt-Hyfy on G7615AV5.
+# Generates one random WPA2 key per device, configures the open mt76 radios
+# and aligns zmesh.global with the same SSID/key. Safe to call repeatedly:
+# after the first successful run it only ensures the radios stay enabled.
+CFG=/etc/config/wireless
+PSKFILE=/etc/hyfy-wifi-psk
+MARK=/etc/hyfy-wifi-defaults.done
+
+[ -f "$CFG" ] || /sbin/wifi config 2>/dev/null || true
+if [ ! -f "$CFG" ] || ! grep -q '^config wifi-device' "$CFG"; then
+	# Radio not enumerated yet; the ieee80211 hotplug will call us again.
+	exit 1
+fi
+
+if [ -f "$MARK" ]; then
+	# Do not overwrite a user's later SSID/key changes on every hotplug.
+	exit 0
+fi
+
+if [ ! -s "$PSKFILE" ]; then
+	PSK=$(od -An -N9 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+	[ "${#PSK}" -ge 16 ] || exit 1
+	umask 077
+	printf '%s\n' "$PSK" > "$PSKFILE"
+	chmod 600 "$PSKFILE"
+fi
+PSK=$(cat "$PSKFILE")
+[ "${#PSK}" -ge 16 ] || exit 1
+
+devices=$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p')
+[ -n "$devices" ] || exit 1
+
+for r in $devices; do
+	uci -q set "wireless.$r.disabled=0"
+	uci -q set "wireless.$r.country=CN"
+done
+
+for s in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
+	dev=$(uci -q get "wireless.$s.device" 2>/dev/null || true)
+	band=$(uci -q get "wireless.$dev.band" 2>/dev/null || true)
+	case "$band" in
+		5g) ssid='Hyfy_5G' ;;
+		6g) ssid='Hyfy_6G' ;;
+		*)  ssid='Hyfy' ;;
+	esac
+	uci -q set "wireless.$s.disabled=0"
+	uci -q set "wireless.$s.ssid=$ssid"
+	uci -q set "wireless.$s.encryption=psk2"
+	uci -q set "wireless.$s.key=$PSK"
+done
+uci -q commit wireless
+
+# Align ZMesh with the same credentials. WPA2 (not SAE-mixed) and split
+# 2.4G/5G SSIDs keep stock EasyMesh agents such as CA1/TYFCA1 compatible.
+if uci -q get zmesh.global >/dev/null 2>&1; then
+	uci -q batch <<EOF
+set zmesh.global.enabled='1'
+set zmesh.global.role='controller'
+set zmesh.global.onboard_state='configured'
+set zmesh.global.ssid='Hyfy'
+set zmesh.global.passphrase='$PSK'
+set zmesh.global.key='$PSK'
+set zmesh.global.encryption='psk2'
+set zmesh.global.ssid_5g='Hyfy_5G'
+set zmesh.global.passphrase_5g='$PSK'
+set zmesh.global.key_5g='$PSK'
+set zmesh.global.encryption_5g='psk2'
+set zmesh.global.smart_connect='0'
+set zmesh.global.backhaul_policy='wired'
+set zmesh.global.backhaul_channel='36'
+commit zmesh
+EOF
+fi
+
+touch "$MARK"
+chmod 600 "$MARK"
+
+# Show the key only on the local console/SSH banner.
+if ! grep -q 'Hyfy Wi-Fi' /etc/banner 2>/dev/null; then
+	printf '\n  Hyfy Wi-Fi: Hyfy / Hyfy_5G   密钥: %s\n  密钥文件: /etc/hyfy-wifi-psk (请首次登录后尽快修改)\n' "$PSK" >> /etc/banner
+fi
+
+/sbin/wifi reload >/dev/null 2>&1 || true
+exit 0

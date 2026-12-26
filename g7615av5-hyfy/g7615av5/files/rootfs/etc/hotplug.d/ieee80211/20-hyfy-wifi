@@ -1,0 +1,6 @@
+#!/bin/sh
+# Apply Hyfy Wi-Fi defaults once the radio has enumerated. The helper itself
+# is idempotent and leaves later user SSID/key changes alone.
+[ "$ACTION" = "add" ] || exit 0
+/sbin/hyfy-wifi-defaults || true
+exit 0

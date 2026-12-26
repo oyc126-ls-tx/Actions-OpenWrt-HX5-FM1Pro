@@ -1,0 +1,82 @@
+# Local build defaults layered onto ZWRT's expanded zte_g7615av5 config.
+# Firmware name: "immortalwrt-Hyfy". CONFIG_IMAGEOPT/CONFIG_VERSIONOPT must be
+# enabled or make defconfig silently drops CONFIG_VERSION_DIST.
+CONFIG_IMAGEOPT=y
+CONFIG_VERSIONOPT=y
+CONFIG_VERSION_DIST="immortalwrt-Hyfy"
+# Keep image filenames clean (no -SNAPSHOT-<revision> segment).
+# CONFIG_VERSION_FILENAMES is not set
+# CONFIG_VERSION_CODE_FILENAMES is not set
+CONFIG_TARGET_OPTIMIZATION="-Os -pipe"
+CONFIG_TARGET_ROOTFS_SQUASHFS=y
+# BootWeb in the middle partition is the recovery path; no initramfs image is
+# needed for the first build and omitting it keeps the cold build shorter.
+# CONFIG_TARGET_ROOTFS_INITRAMFS is not set
+CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=1024
+CONFIG_LUCI_LANG_zh_Hans=y
+CONFIG_CCACHE=y
+CONFIG_DEVEL=y
+
+# --- Hyfy / MaoFan theme + dashboard (same feed and pin as HX5-FM1Pro) -------
+CONFIG_PACKAGE_luci-theme-maofan=y
+CONFIG_PACKAGE_luci-app-maofan=y
+CONFIG_PACKAGE_maofan-data=y
+CONFIG_PACKAGE_maofan-stun=y
+
+# --- ZMesh controller + agent + EasyMesh module -----------------------------
+# zmeshd/ zmesh-ctl/ zmesh-agent are compiled natively from the pinned ZWRT
+# tree. ZMESH_BUILD_FULL builds the EasyMesh/TP-Link/ZTE-OEM/OWRT-ubus modules
+# into libzmeshd_ir.so so CA1-style EasyMesh agents can be adopted.
+CONFIG_ZMESH_BUILD_FULL=y
+CONFIG_PACKAGE_zmeshd=y
+CONFIG_PACKAGE_zmeshd-ir=y
+CONFIG_PACKAGE_zmesh-ctl=y
+CONFIG_PACKAGE_luci-app-zmesh=y
+CONFIG_PACKAGE_luci-i18n-zmesh-zh-cn=y
+CONFIG_PACKAGE_zmesh-agent=y
+CONFIG_ZMESH_AGENT_MOD_ZWRT=y
+CONFIG_PACKAGE_zmesh-backhaul=y
+
+# --- PassWall (transparent proxy; Xray + SingBox cores only) ----------------
+CONFIG_PACKAGE_luci-app-passwall=y
+CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=y
+CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray=y
+CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SingBox=y
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Haproxy is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Hysteria is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_NaiveProxy is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadow_TLS is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Simple_Obfs is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SmartDNS is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Geodata is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Geoview is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray_Plugin is not set
+
+# --- Samba 4.22.7 + USB storage sharing -------------------------------------
+# The pinned immortalwrt/packages feed already ships samba4 4.22.7; build.sh
+# adds the cmocka uintptr_t fix used by the HX5 build.
+CONFIG_PACKAGE_samba4-server=y
+CONFIG_PACKAGE_luci-app-samba4=y
+CONFIG_PACKAGE_luci-i18n-samba4-zh-cn=y
+CONFIG_PACKAGE_autosamba=y
+CONFIG_PACKAGE_automount=y
+CONFIG_PACKAGE_luci-app-diskman=y
+CONFIG_PACKAGE_luci-i18n-diskman-zh-cn=y
+CONFIG_PACKAGE_kmod-fs-ext4=y
+CONFIG_PACKAGE_kmod-fs-exfat=y
+CONFIG_PACKAGE_kmod-fs-ntfs3=y
+CONFIG_PACKAGE_kmod-fs-vfat=y
+CONFIG_PACKAGE_ntfs3-mount=y
+CONFIG_PACKAGE_kmod-usb-storage-uas=y
+
+# --- Small CLI / diagnostics -------------------------------------------------
+CONFIG_PACKAGE_htop=y
+CONFIG_PACKAGE_nano=y
+CONFIG_PACKAGE_tcpdump=y
+CONFIG_PACKAGE_bash=y
+CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_luci-app-ttyd=y
+CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y

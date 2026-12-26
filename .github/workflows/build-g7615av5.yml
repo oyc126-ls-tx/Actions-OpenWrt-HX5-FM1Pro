@@ -1,0 +1,100 @@
+name: G7615AV5 Hyfy Builder
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'g7615av5-hyfy/build-g7615av5.sh'
+      - 'g7615av5-hyfy/g7615av5/**'
+      - '.github/workflows/build-g7615av5.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: g7615av5-hyfy-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build zte_g7615av5 immortalwrt-Hyfy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - name: Checkout builder repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: false
+
+      - name: Add swap space
+        run: |
+          SWAP=/mnt/g7615-swapfile
+          sudo fallocate -l 8G "$SWAP" || sudo dd if=/dev/zero of="$SWAP" bs=1M count=8192 status=none
+          sudo chmod 600 "$SWAP"
+          sudo mkswap "$SWAP"
+          sudo swapon "$SWAP"
+          swapon --show
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
+            g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
+            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
+            libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano \
+            ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
+            python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
+            upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+
+      - name: Restore build cache (dl + ccache)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/g7615-cache/dl
+            ${{ runner.temp }}/g7615-cache/ccache
+          key: g7615-cache-${{ hashFiles('g7615av5-hyfy/build-g7615av5.sh', 'g7615av5-hyfy/g7615av5/**') }}-${{ github.run_number }}
+          restore-keys: |
+            g7615-cache-${{ hashFiles('g7615av5-hyfy/build-g7615av5.sh', 'g7615av5-hyfy/g7615av5/**') }}-
+            g7615-cache-
+
+      - name: Build G7615AV5 Hyfy firmware
+        env:
+          G7615_CACHE_DIR: ${{ runner.temp }}/g7615-cache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_SLOPPINESS: file_macro,locale,time_macros
+        run: |
+          mkdir -p "$G7615_CACHE_DIR/ccache"
+          ccache -M 3G
+          ccache -s
+          bash g7615av5-hyfy/build-g7615av5.sh "$RUNNER_TEMP/g7615-build"
+          CCACHE_DIR="$G7615_CACHE_DIR/ccache" ccache -s
+
+      - name: Verify and checksum artifacts
+        run: |
+          ART="$RUNNER_TEMP/g7615-build/ZWRT/bin/targets/zte/zx279133"
+          cd "$ART"
+          ls -lh
+          ls immortalwrt-Hyfy-*zte_g7615av5*squashfs-sysupgrade.bin >/dev/null
+          test -s sha256sums
+          sha256sum -c sha256sums --ignore-missing
+          find . -maxdepth 1 -type f -name 'immortalwrt-Hyfy-*' -print0 | sort -z | xargs -0 sha256sum | tee g7615av5-sha256.txt
+          test -s g7615av5-sha256.txt
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-Hyfy-G7615AV5-${{ github.run_number }}
+          path: ${{ runner.temp }}/g7615-build/ZWRT/bin/targets/zte/zx279133/
+          if-no-files-found: error
+          retention-days: 30
