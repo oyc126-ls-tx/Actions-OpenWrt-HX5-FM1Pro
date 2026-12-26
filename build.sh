@@ -137,6 +137,27 @@ cp -a -- "$OUT/zxmesh-agent-src/zmesh-agent" package/zmesh-hx5/zmesh-agent
 for m in zmesh luci-app-zmesh zmesh-agent; do
   [ -f "package/zmesh-hx5/$m/Makefile" ] || { echo "ZMesh package Makefile missing: $m" >&2; exit 1; }
 done
+# --- Patch ZMesh sync-local-wifi for wpad-basic compatibility ------------------
+# The stock script unconditionally writes bss_transition and wnm_sleep_mode
+# (even =0), which wpad-basic hostapd rejects, dropping both Wi-Fi APs. Only
+# write 802.11k/v options when enabled; also accept passphrase_5g for 5G key.
+SYNC_UC=package/zmesh-hx5/zmesh/files/sync-local-wifi.uc
+[ -f "$SYNC_UC" ] || { echo "sync-local-wifi.uc missing." >&2; exit 1; }
+python3 - "$SYNC_UC" <<'PY' || { echo "sync-local-wifi.uc patch failed." >&2; exit 1; }
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old_key5 = "t_key = (g.key_5g != null && length(trim('' + g.key_5g)) > 0) ? trim('' + g.key_5g) : key;"
+new_key5 = "const k5g = (g.key_5g != null && length(trim('' + g.key_5g)) > 0) ? g.key_5g : (g.passphrase_5g || '');\n\t\t\tt_key = (length(trim('' + k5g)) > 0) ? trim('' + k5g) : key;"
+old_roam = "set_if_diff(psec, 'ieee80211k', r11k);\n\t\tset_if_diff(psec, 'bss_transition', r11v);\n\t\tset_if_diff(psec, 'wnm_sleep_mode', r11v);"
+new_roam = "if (r11k == '1') set_if_diff(psec, 'ieee80211k', '1'); else del_if_set(psec, 'ieee80211k');\n\t\tif (r11v == '1') set_if_diff(psec, 'bss_transition', '1'); else del_if_set(psec, 'bss_transition');\n\t\tif (r11v == '1') set_if_diff(psec, 'wnm_sleep_mode', '1'); else del_if_set(psec, 'wnm_sleep_mode');"
+if old_key5 in s:
+    s = s.replace(old_key5, new_key5, 1)
+if old_roam in s:
+    s = s.replace(old_roam, new_roam, 1)
+open(p, "w", encoding="utf-8", newline="\n").write(s)
+PY
+grep -q "del_if_set(psec, 'bss_transition')" "$SYNC_UC" || { echo "sync-local-wifi 802.11k/v patch missing." >&2; exit 1; }
 
 # Preserve upstream packages and calibration support; merge only our extra options.
 cat > .config <<'EOF'

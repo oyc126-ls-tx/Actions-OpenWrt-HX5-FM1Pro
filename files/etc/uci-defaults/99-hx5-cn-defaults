@@ -76,8 +76,58 @@ if [ -x /etc/init.d/zmeshd ]; then
 		/etc/init.d/zmesh-agent enable >/dev/null 2>&1 || true
 		/etc/init.d/zmesh-agent restart >/dev/null 2>&1 || true
 	else
+		# Inherit the existing local Wi-Fi SSIDs/keys so ZMesh never replaces
+		# them with an open default 'ZMesh' SSID, and disable 802.11k/v/r in
+		# hostapd config because wpad-basic-mbedtls does not support them.
+		[ -f /etc/config/wireless ] || /sbin/wifi config >/dev/null 2>&1 || true
+		W2_SEC=''
+		W5_SEC=''
+		for sec in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
+			[ "$(uci -q get wireless.$sec.mode)" = "ap" ] || continue
+			dev="$(uci -q get wireless.$sec.device)"
+			band="$(uci -q get wireless.$dev.band)"
+			if [ "$band" = "5g" ] || [ "$dev" = "radio1" ]; then
+				[ -z "$W5_SEC" ] && W5_SEC="$sec"
+			else
+				[ -z "$W2_SEC" ] && W2_SEC="$sec"
+			fi
+		done
 		uci -q set zmesh.global.enabled='1'
 		uci -q set zmesh.global.role='controller'
+		uci -q set zmesh.global.roam_11k='0'
+		uci -q set zmesh.global.roam_11v='0'
+		uci -q set zmesh.global.roam_11r='0'
+		uci -q delete zmesh.global.passphrase_5g
+		if [ -n "$W2_SEC" ]; then
+			SSID2="$(uci -q get wireless.$W2_SEC.ssid)"
+			ENC2="$(uci -q get wireless.$W2_SEC.encryption)"
+			[ -n "$ENC2" ] || ENC2='none'
+			KEY2="$(uci -q get wireless.$W2_SEC.key)"
+			[ -n "$KEY2" ] || KEY2="$(uci -q get wireless.$W2_SEC.passphrase)"
+			if [ -n "$SSID2" ]; then
+				uci -q set zmesh.global.ssid="$SSID2"
+				uci -q set zmesh.global.encryption="$ENC2"
+				uci -q set zmesh.global.key="$KEY2"
+			fi
+		fi
+		if [ -n "$W5_SEC" ]; then
+			SSID5="$(uci -q get wireless.$W5_SEC.ssid)"
+			ENC5="$(uci -q get wireless.$W5_SEC.encryption)"
+			[ -n "$ENC5" ] || ENC5='none'
+			KEY5="$(uci -q get wireless.$W5_SEC.key)"
+			[ -n "$KEY5" ] || KEY5="$(uci -q get wireless.$W5_SEC.passphrase)"
+			if [ -n "$SSID5" ]; then
+				uci -q set zmesh.global.ssid_5g="$SSID5"
+				uci -q set zmesh.global.encryption_5g="$ENC5"
+				uci -q set zmesh.global.key_5g="$KEY5"
+			fi
+		fi
+		if [ -n "$W2_SEC" ] && [ "$W2_SEC" != "$W5_SEC" ] && [ "$(uci -q get zmesh.global.ssid)" != "$(uci -q get zmesh.global.ssid_5g)" ]; then
+			uci -q set zmesh.global.smart_connect='0'
+		else
+			uci -q set zmesh.global.smart_connect='1'
+		fi
+		uci -q set zmesh.global.onboard_state='configured'
 		uci -q commit zmesh
 		/etc/init.d/rpcd reload >/dev/null 2>&1 || true
 		/etc/init.d/zmeshd enable >/dev/null 2>&1 || true
